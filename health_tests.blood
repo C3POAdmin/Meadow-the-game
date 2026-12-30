@@ -67,8 +67,9 @@ test "health rifleman falls on the last hit only" {
 
 test "health headings share the stat label margin" {
     assert hud_center(0.0,gun(0).name)-88.0 == 16.0
-    assert hud_value(0.0,"0")-4.0 == 116.0
-    assert hud_value(0.0,"+600%")-32.0 == 116.0
+    assert hud_value(0.0,"100%")+25.0 == 198.0
+    assert hud_value(0.0,"0")+4.0 == 198.0
+    assert hud_value(0.0,"+600%")+32.0 == 198.0
     assert hud_center(0.0,"RIFLEMAN")-53.0 == 16.0
     assert hud_center(0.0,"FALLEN")-39.0 == 16.0
     assert hud_center(0.0,"POINTS") == hud_center(0.0,"HEALTH")

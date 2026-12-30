@@ -50,7 +50,7 @@ priv fn afloat(p: Actor) -> bool {
 
 priv fn passable(p: Actor,x: f64,y: f64) -> bool {
     if p.world == 1 && (p.kind == .Soldier || p.kind == .Walker) { return crossing(x,y) <= 40.0 || shore(x,y) >= 0.0 }
-    if p.world == 1 && p.kind == .Beast { return shore(x,y) < 0.0 }
+    if p.world == 1 && p.kind == .Beast { return crossing(x,y) > 48.0+p.height*0.5 && shore(x,y) < 0.0 }
     if p.world == 2 && p.kind == .Beast { return shore(x,y) < -0.22 }
     true
 }
@@ -60,12 +60,21 @@ priv fn sees(e: Actor,p: Actor,blocks: [Block]) -> bool {
     if p.kind != .Soldier || p.fallen || (e.world == 1 && !bridge(p.x,p.y)) { return false }
     let dx = p.x-e.x
     let dy = p.y-e.y
-    dx*dx+dy*dy <= 460.0*460.0 && trace(blocks,e.x,e.y,dx,dy,4.0) > 1.0
+    let range = dx*dx+dy*dy
+    // Four seconds unseen, then ease sight back over two seconds of play.
+    if p.arrival >= 2.0 || range > 700.0*700.0 { return false }
+    let t = 1.0-p.arrival*0.5
+    let awareness = t*t*(3.0-2.0*t)
+    let reach = (if e.world == 1 { 300.0 } else { 460.0 })*awareness
+    if range > reach*reach && (range > 700.0*700.0*awareness*awareness || !at_lookout(blocks,e)) { return false }
+    if range > 85.0*85.0 && p.exposed <= 0.0 && p.recoil <= 0.0 && p.remaining == 0 && ground_at(blocks,p) == .Reeds { return false }
+    trace(blocks,e.x,e.y,dx,dy,4.0) > 1.0
 }
 
 priv fn inhabitants(world: u64,blocks: [Block],mut rng: std.rand.Rng) -> Vec<Actor> {
     let p = actor(.Soldier,0.0,0.0,0.0)
     p.world = world
+    p.arrival = 6.0
     residents(move p,blocks,mut rng)
 }
 
@@ -93,6 +102,19 @@ priv fn residents(move player: Actor,blocks: [Block],mut rng: std.rand.Rng) -> V
         e.cooldown = (1.0+rng.unit()*4.0)/fire_rate(world)
         group.push(e)
     }
+    // Station an existing resident beside a lookout without changing population.
+    if depth(world) > 1 && group.len() > 22 {
+        let guard = group[22].clone()
+        for b in blocks {
+            if b.feature != .Lookout { continue }
+            guard.x = b.x
+            guard.y = b.y+96.0
+            if trace(blocks,guard.x,guard.y,0.0,0.0,guard.height*0.5) > 1.0 && clear_path(group,22,guard,0.0,0.0) {
+                group[22] = guard
+                break
+            }
+        }
+    }
     group
 }
 
@@ -105,8 +127,11 @@ priv fn travel_to(mut group: Vec<Actor>,mut saved: Vec<Vec<Actor>>,world: u64,bl
         group[i].remaining = 0 }
     saved[player.world] = std.mem.take(mut group)
     player.world = world
+    player.arrival = 6.0
     player.remaining = 0
     player.cooldown = 0.0
+    player.muddy = false
+    player.exposed = 0.0
     player.x = 0.0
     player.y = 0.0
     group = std.mem.take(mut saved[world])

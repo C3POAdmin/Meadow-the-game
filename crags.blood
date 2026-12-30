@@ -105,23 +105,46 @@ priv fn stone_texture(id: u32) needs { Gl } {
 
 priv fn draw_outcrops(blocks: [Block],world: u64,cx: f64,cy: f64,z: f64,w: f64,h: f64) needs { Gl } {
     let tint = if world == 0 { 0xfffdf4u32 } else { ((hue(world)>>1)&0x7f7f7f)+0x808080 }
+    let themed = foundry(world) || living_keep(world)
     Gl.enable(0x0de1)
     for i in castle_count(blocks)..(blocks.len()-1) {
         let b = blocks[i]
         let x = cx+b.x*z
         let y = cy+b.y*z
-        let rx = b.rx*z*512.0/410.0
-        let ry = b.ry*z*512.0/410.0
+        if surface(b.feature) { continue }
+        if b.feature == .Ruin || b.feature == .Timber || b.feature == .Lookout {
+            if std.f64.abs(x-w) > w+100.0*z || std.f64.abs(y-h) > h+100.0*z { continue }
+            Gl.bind(0x0de1,20)
+            Gl.begin(7)
+            paint(0xffffff)
+            trail_patch(if b.feature == .Ruin { 6 } else if b.feature == .Lookout { 7 } else { 8 },x,y,72.0*z,60.0*z)
+            Gl.end()
+            continue
+        }
+        if b.feature == .Tree {
+            let r = b.rx*z*if foundry(world) { 3.1 } else { 4.8 }
+            if std.f64.abs(x-w) > w+r || std.f64.abs(y-h) > h+r { continue }
+            Gl.bind(0x0de1,16)
+            Gl.begin(7)
+            paint(0xffffff)
+            patch(x-r,y-r*0.75,r*2.0,r*1.5,(i%2).to_f64()*0.5,((i/2)%2).to_f64()*0.375,0.5,0.375)
+            Gl.end()
+            continue
+        }
+        let rx = b.rx*z*if themed { 1.28 } else { 512.0/410.0 }
+        let ry = b.ry*z*if themed { 1.28 } else { 512.0/410.0 }
         let rise = if b.feature == .Cliff { rx*cliff_slope(b) } else { 0.0 }
         if std.f64.abs(x-w) > w+rx || std.f64.abs(y-h) > h+ry+std.f64.abs(rise) { continue }
-        let id: u32 = if b.feature == .Rock { 13 } else { 14+(i%2).to_u32() }
+        let id: u32 = if themed {
+            if b.feature == .Rock { 17 } else if b.rx > 700.0 && foundry(world) { 19 } else { 18 }
+        } else if b.feature == .Rock { 13 } else { 14+(i%2).to_u32() }
         Gl.bind(0x0de1,id)
         let flip = if i%3 == 0 { 1.0 } else { 0.0 }
         Gl.begin(7)
-        paint(tint)
-        Gl.uv(flip,1.0)
+        paint(if themed { 0xffffff } else { tint })
+        Gl.uv(flip,if themed { 0.75 } else { 1.0 })
         Gl.point(x-rx,y-ry-rise)
-        Gl.uv(1.0-flip,1.0)
+        Gl.uv(1.0-flip,if themed { 0.75 } else { 1.0 })
         Gl.point(x+rx,y-ry+rise)
         Gl.uv(1.0-flip,0.0)
         Gl.point(x+rx,y+ry+rise)

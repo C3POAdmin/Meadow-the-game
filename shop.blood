@@ -15,6 +15,10 @@ priv fn district(world: u64,seed: u64) -> Vec<Block> {
         y = bridge_axis(y*0.5)*2.0-40.0
     }
     outcrops(mut blocks,world,x,y,mut rng)
+    if world != 0 && castle_count(blocks) < blocks.len() {
+        hinterland(mut blocks,world,x,y,mut rng)
+    }
+    groves(mut blocks,x,y,mut rng)
     blocks.push(Block { feature: .Shop, x: x,y: y,rx: 62.0,ry: 28.0 })
     blocks
 }

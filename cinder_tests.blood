@@ -1,0 +1,74 @@
+namespace meadow
+
+test "cinder keeps beasts off both bridge axes and away from the deck edge" {
+    let b = actor(.Beast,740.0,100.0,0.0)
+    b.world = 1
+    b.height = 19.0
+    assert passable(b,740.0,100.0)
+    assert !passable(b,740.0,0.0)
+    assert !passable(b,54.0,700.0)
+    assert !passable(b,-740.0,-1024.0)
+    let p = actor(.Soldier,740.0,0.0,0.0)
+    p.world = 1
+    assert sees(b,p,[])
+}
+
+test "arrival hides the rifleman then smoothly restores detection on visits and revisits" {
+    let rng = std.rand.seeded(33)
+    let group = inhabitants(0,[],mut rng)
+    let saved = empty_worlds()
+    let e = actor(.Redcap,100.0,0.0,0.0)
+    assert !sees(e,group[0],[])
+    let shots: Vec<Shot> = []
+    let pair: Vec<Actor> = [group[0].clone(),e.clone()]
+    for _ in 0..39 {
+        move_group(mut pair,[],mut rng,0.1,0.0,false,0.0,0.0,false,mut shots)
+        assert shots.is_empty() && !sees(pair[1],pair[0],[])
+    }
+    pair[0].arrival = 1.0
+    assert sees(e,pair[0],[])
+    e.x = 400.0
+    assert !sees(e,pair[0],[])
+    pair[0].arrival = 0.0
+    assert sees(e,pair[0],[])
+    for world in [3u64,0] {
+        group[0].arrival = 0.0
+        travel_to(mut group,mut saved,world,[],mut rng)
+        assert !sees(group[1],group[0],[]) && group[0].arrival == 6.0
+    }
+}
+
+test "cinder wounded arrivals survive the opening bridge barrage in most seeds" {
+    let deaths: u64 = 0
+    let hp: u64 = 0
+    let early: u64 = 0
+    let runs: u64 = 0
+    let volleys: u64 = 0
+    for seed in 1..=96 {
+        let rng = std.rand.seeded(seed)
+        let parts = district(1,seed)
+        let group = inhabitants(1,parts,mut rng)
+        group[0].hp = 40
+        let shots: Vec<Shot> = []
+        let entered: u64 = 0
+        for step in 1..=400 {
+            let n = shots.len()
+            move_group(mut group,parts,mut rng,0.05,0.0,true,0.0,550.0,false,mut shots)
+            volleys += shots.len()-n
+            shots = advance(shots,parts,mut group,0.05)
+            if entered == 0 && bridge(group[0].x,group[0].y) { entered = step }
+            if group[0].fallen {
+                deaths += 1
+                if step < entered+100 { early += 1 }
+                break
+            }
+            if entered > 0 && step >= entered+200 { break }
+        }
+        if entered > 0 {
+            runs += 1
+            hp += group[0].hp
+        }
+    }
+    assert runs == 96 && volleys > 0
+    assert early < 5 && deaths < 20 && hp > runs*20
+}

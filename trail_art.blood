@@ -1,0 +1,216 @@
+namespace meadow
+
+// Four columns of 256 by 192 cells in the existing filtered scenery cache.
+priv fn trail_patch(id: u64,x: f64,y: f64,w: f64,h: f64) needs { Gl } {
+    patch(x-w,y-h,w*2.0,h*2.0,(id%4).to_f64()*0.25,(3-id/4).to_f64()*0.1875,0.25,0.1875)
+}
+
+priv fn trail_art(world: u64) needs { Gl } {
+    let metal = foundry(world)
+    let alien = living_keep(world)
+    let trim: u32 = if metal { 0xffae39 } else if alien { 0x59fff1 } else { 0xe6c486 }
+    let rng = std.rand.seeded(world+617)
+    for i in 0..12 {
+        let x = (i%4).to_f64()*256.0-384.0
+        let y = (i/4).to_f64()*192.0-288.0
+        if i == 0 {
+            let bed: u32 = if alien { 0x551a51 } else if metal { 0x1b293c } else { 0xa47247 }
+            Gl.begin(7)
+            box(x,y,120.0,69.0,bed)
+            box(x,y,120.0,57.0,if metal { 0x475467 } else if alien { 0x992267 } else { 0xc59760 })
+            for sign in [-1.0f64,1.0] {
+                box(x,y+sign*41.0,120.0,5.0,if metal || alien { trim } else { 0xb17d4e })
+            }
+            if metal {
+                for k in 0..8 {
+                    box(x-105.0+k.to_f64()*30.0,y,3.0,33.0,0x223442)
+                }
+            }
+            Gl.end()
+            for _ in 0..110 {
+                let u = rng.range_f64(-117.0,117.0)
+                let v = rng.range_f64(-68.0,68.0)
+                oval(x+u,y+v,3.0,1.9,if rng.unit() > 0.5 { 0x49352122 } else { 0x53ffffff })
+            }
+        } else if i == 1 || i == 2 {
+            if i == 2 { oval(x,y,102.0,68.0,if alien { 0x80402969 } else if metal { 0x88435467 } else { 0x886a7028 }) }
+            for _ in 0..(if i == 1 { 110u64 } else { 245u64 }) {
+                let a = rng.unit()*6.283
+                let d = std.f64.sqrt(rng.unit())
+                let u = x+std.f64.cos(a)*d*103.0
+                let v = y+std.f64.sin(a)*d*66.0
+                if metal {
+                    Gl.begin(7)
+                    box(u,v,5.0,3.0,0x212d3d)
+                    box(u,v-2.0,4.0,2.0,if rng.unit() > 0.8 { trim } else { 0x92a2b4 })
+                    Gl.end()
+                } else {
+                    limb(u,v,u+3.0,v-10.0,1.6,if alien { 0x692683 } else { 0x456126 })
+                    let c: u32 = if alien { if rng.unit() > 0.5 { trim } else { 0xff6fc4 } }
+                        else if i == 2 { if rng.unit() > 0.5 { 0xc0be53 } else { 0x859039 } }
+                        else if rng.unit() > 0.5 { 0xffdb52 } else { 0xfff7da }
+                    oval(u+3.0,v-10.0,if alien { 5.5 } else { 2.3 },3.0,c)
+                }
+            }
+        } else if i == 3 || i == 4 || i == 5 || i == 10 {
+            let wet = i != 4
+            let rim: u32 = if wet { if alien { 0x5ea63e } else { 0x54633e } } else { 0x986f5a }
+            let pool: u32 = if !wet { 0x46393c } else if metal { 0x1a293d } else if alien { 0x97e933 } else if i == 5 || i == 10 { 0x409eae } else { 0x365957 }
+            for j in 0..24 {
+                let t = j.to_f64()*0.2618
+                let u = x+std.f64.cos(t)*83.0
+                let v = y+std.f64.sin(t)*49.0
+                oval(u,v,rng.range_f64(22.0,34.0),rng.range_f64(18.0,32.0),rim)
+            }
+            oval(x,y,102.0,66.0,if wet { pool } else { 0x312733 })
+            oval(x,y+8.0,94.0,57.0,pool)
+            for _ in 0..54 {
+                let a = rng.unit()*6.283
+                let r = std.f64.sqrt(rng.unit())
+                oval(x+std.f64.cos(a)*r*83.0,y+std.f64.sin(a)*r*53.0,if wet { 8.0 } else { 3.0 },1.5,0x52f1efbf)
+            }
+            if i == 5 {
+                Gl.begin(7)
+                for sign in [-1.0f64,1.0] { box(x+sign*15.0,y,3.0,84.0,0x342739) }
+                for j in 0..15 {
+                    let v = y-77.0+j.to_f64()*11.0
+                    box(x,v,23.0,4.9,if metal { 0x99adba } else if alien { 0x862d86 } else { 0xa66a42 })
+                    box(x,v-3.0,23.0,1.0,trim)
+                }
+                Gl.end()
+            }
+        } else if i == 6 || i == 7 {
+            if metal {
+                workshop(x,y,92.0,69.0,if i == 7 { 0xff5938 } else { trim })
+                for sign in [-1.0f64,1.0] {
+                    limb(x+sign*55.0,y+52.0,x+sign*55.0,y-63.0,9.0,0x162a41)
+                    for j in 0..6 { oval(x+sign*55.0,y-50.0+j.to_f64()*16.0,14.0,5.0,trim) }
+                }
+            } else if alien {
+                oval(x,y,92.0,69.0,0x67214e)
+                limb(x-80.0,y,x+80.0,y,8.0,0xf1dcba)
+                for j in 0..7 {
+                    let u = x-66.0+j.to_f64()*20.0
+                    let h = 60.0-std.f64.abs(u-x)*0.46
+                    limb(u,y-h,u,y+h,5.0,0xd2c2a2)
+                }
+                oval(x+58.0,y,39.0,36.0,0xf8dbbe)
+                oval(x+65.0,y-14.0,14.0,10.0,0x431547)
+                oval(x+65.0,y+14.0,14.0,10.0,0x431547)
+            } else {
+                Gl.begin(7)
+                box(x,y,97.0,73.0,0x60473530)
+                for j in 0..9 {
+                    let u = x-80.0+j.to_f64()*20.0
+                    stone(u,y-57.0,10.0,13.0)
+                    if j < 3 || j >= 7 { stone(u,y+57.0,10.0,13.0) }
+                }
+                for j in 0..5 {
+                    stone(x-79.0,y-40.0+j.to_f64()*20.0,13.0,10.0)
+                    if j < 2 { stone(x+79.0,y-40.0+j.to_f64()*20.0,13.0,10.0) }
+                }
+                Gl.end()
+            }
+            if i == 7 {
+                oval(x,y,61.0,64.0,0x253142)
+                oval(x,y-8.0,57.0,57.0,trim)
+                oval(x,y-8.0,46.0,46.0,0x333449)
+                oval(x,y-8.0,28.0,28.0,0xff6245)
+                oval(x-6.0,y-16.0,13.0,13.0,0xffed9a)
+            }
+        } else if i == 8 {
+            let c: u32 = if metal { 0x506277 } else if alien { 0x92225a } else { 0x784630 }
+            limb(x-97.0,y,x+97.0,y,23.0,0x30242d)
+            limb(x-97.0,y-3.0,x+97.0,y-3.0,18.0,c)
+            for j in 0..12 {
+                let u = x-87.0+j.to_f64()*16.0
+                limb(u,y+13.0,u+4.0,y-17.0,2.0,if metal || alien { trim } else { 0x522e22 })
+            }
+            oval(x+95.0,y-3.0,15.0,18.0,trim)
+        } else if i == 11 {
+            oval(x,y,103.0,72.0,0x281932)
+            oval(x,y,92.0,64.0,trim)
+            oval(x,y,82.0,56.0,0x191022)
+            for j in 0..3 {
+                let v = y+28.0-j.to_f64()*21.0
+                limb(x-28.0,v,x,v-15.0,4.0,trim)
+                limb(x+28.0,v,x,v-15.0,4.0,trim)
+            }
+        } else {
+            oval(x,y,88.0,61.0,0x32defcff)
+            oval(x-26.0,y-14.0,66.0,49.0,0x38ffffff)
+        }
+    }
+}
+
+priv fn draw_cache(parts: [Block],p: Actor) needs { Gl } {
+    if p.world == 0 || !unclaimed(p) { return }
+    for b in parts {
+        if b.feature == .Tree { break }
+        if b.feature != .Cache { continue }
+        Gl.enable(0x0de1)
+        Gl.bind(0x0de1,token_texture(.Cash))
+        Gl.color(255,255,255,255)
+        Gl.begin(7)
+        patch(b.x-26.0,b.y-26.0,52.0,52.0,0.0,0.0,1.0,1.0)
+        Gl.end()
+        Gl.disable(0x0de1)
+        break
+    }
+}
+
+priv fn draw_trails(parts: [Block],world: u64,cx: f64,cy: f64,z: f64,w: f64,h: f64,time: f64) needs { Gl } {
+    let first = castle_count(parts)
+    Gl.enable(0x0de1)
+    Gl.bind(0x0de1,20)
+    Gl.begin(7)
+    paint(0xffffff)
+    for i in first..parts.len() {
+        let b = parts[i]
+        if b.feature == .Tree { break }
+        if !surface(b.feature) || b.feature == .Road || b.feature == .Cache { continue }
+        let x = cx+b.x*z
+        let y = cy+b.y*z
+        let r = b.rx*z*1.2
+        if std.f64.abs(x-w) > w+r || std.f64.abs(y-h) > h+r { continue }
+        let id: u64 = if b.feature == .Flowers { 1 } else if b.feature == .Reeds { 2 } else if b.feature == .Marsh { 3 } else if b.feature == .Crater { 4 } else if b.feature == .Stream { 10 } else if b.feature == .Tunnel { 11 } else { 5 }
+        let sway = if id <= 2 && !foundry(world) { 1.8*z*std.f64.sin(time*1.8+b.y) } else { 0.0 }
+        trail_patch(id,x+sway,y,r,b.ry*z*1.32)
+        if id == 3 {
+            let t = time*0.23+i.to_f64()*0.31
+            let phase = t-t.to_i64().to_f64()
+            let alpha = (210.0*std.f64.sin(phase*3.14159)).to_u8()
+            Gl.color(255,255,255,alpha)
+            trail_patch(9,x+r*(phase-0.5),y-phase*r*0.32,r*0.74,r*0.46)
+            paint(0xffffff)
+        }
+    }
+    for i in first..parts.len() {
+        let b = parts[i]
+        if b.feature == .Tree { break }
+        if b.feature != .Road || parts[i+1].feature != .Road { continue }
+        let x = cx+b.x*z
+        let y = cy+b.y*z
+        if std.f64.abs(x-w) > w+110.0*z || std.f64.abs(y-h) > h+110.0*z { continue }
+        let dx = parts[i+1].x-b.x
+        let dy = parts[i+1].y-b.y
+        let d = std.f64.hypot(dx,dy)
+        let u = dx*z/d
+        let v = dy*z/d
+        let length = d+14.0
+        let shift = if foundry(world) { (time*1.4).to_i64().to_f64()-time*1.4 } else { 0.0 }
+        let glow = if living_keep(world) { (211.0+44.0*std.f64.sin(time*3.0+i.to_f64())).to_u8() } else { 255u8 }
+        Gl.color(255,glow,glow,255)
+        let left = 0.018+shift*0.025
+        Gl.uv(left+0.025,0.75)
+        Gl.point(x-u*14.0+v*45.0,y-v*14.0-u*45.0)
+        Gl.uv(left+0.206,0.75)
+        Gl.point(x+u*length+v*45.0,y+v*length-u*45.0)
+        Gl.uv(left+0.206,0.5625)
+        Gl.point(x+u*length-v*45.0,y+v*length+u*45.0)
+        Gl.uv(left+0.025,0.5625)
+        Gl.point(x-u*14.0-v*45.0,y-v*14.0+u*45.0)
+    }
+    Gl.end()
+    Gl.disable(0x0de1)
+}

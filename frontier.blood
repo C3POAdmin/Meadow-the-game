@@ -206,6 +206,7 @@ priv fn fire_ready(mut p: Actor,id: u64,dt: f64,mut rng: std.rand.Rng,mut shots:
         }
         if p.kind == .Soldier { return }
         p.cooldown = (5.0+rng.unit()*11.0)/fire_rate(p.world)
+        if p.world == 1 { p.cooldown *= 1.3 }
     }
 }
 priv fn appendages(p: Actor,robot: bool,tint: u32,wave: f64) needs { Gl } {

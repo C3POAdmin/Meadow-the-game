@@ -1,0 +1,201 @@
+namespace meadow
+
+priv fn surface(f: Feature) -> bool {
+    f == .Road || f == .Flowers || f == .Reeds || f == .Marsh || f == .Crater || f == .Ford || f == .Stream || f == .Tunnel || f == .Cache
+}
+
+priv fn ground_at(parts: [Block],p: Actor) -> Feature {
+    let result: Feature = .Classic
+    for b in parts {
+        if b.feature == .Tree { break }
+        if std.f64.abs(p.x-b.x) > b.rx || !surface(b.feature) { continue }
+        let u = (p.x-b.x)/b.rx
+        let v = (p.y-b.y)/b.ry
+        if u*u+v*v <= 1.0 {
+            if b.feature == .Road { return .Road }
+            result = if b.feature == .Ford && std.f64.abs(u) > 0.22 { .Stream } else { b.feature }
+        }
+    }
+    result
+}
+
+priv fn footing(f: Feature) -> f64 {
+    if f == .Road { 1.22 } else if f == .Marsh { 0.58 } else if f == .Stream { 0.66 } else { 1.0 }
+}
+
+priv fn unclaimed(p: Actor) -> bool { (p.caches & (1u64 << p.world)) == 0 }
+
+priv fn explore(mut p: Actor,parts: [Block],group: [Actor]) {
+    for i in 0..parts.len() {
+        let b = parts[i]
+        if b.feature == .Tree { break }
+        if b.feature != .Tunnel && b.feature != .Cache { continue }
+        if std.f64.hypot(p.x-b.x,p.y-b.y) > 26.0 { continue }
+        if b.feature == .Cache {
+            if unclaimed(p) {
+                p.caches = p.caches | (1u64 << p.world)
+                p.cash += payout(p.world)
+                p.picked_up = true
+            }
+            return
+        }
+        // Tunnel mouths are consecutive north/south pairs. Emerge beyond the trigger.
+        let north = i+1 < parts.len() && parts[i+1].feature == .Tunnel && parts[i+1].x == b.x
+        let exit = parts[if north { i+1 } else { i-1 }]
+        let y = exit.y+if north { 52.0 } else { -52.0 }
+        if trace(parts,exit.x,y,0.0,0.0,9.0) > 1.0 {
+            let arrived = p.clone()
+            arrived.x = exit.x
+            arrived.y = y
+            if clear_path(group,0,arrived,0.0,0.0) {
+                p.y = y
+                p.x = exit.x
+            }
+        }
+        return
+    }
+}
+
+priv fn at_lookout(parts: [Block],p: Actor) -> bool {
+    for b in parts {
+        if b.feature == .Tree { break }
+        if b.feature == .Lookout && std.f64.hypot(p.x-b.x,p.y-b.y) < 155.0 { return true }
+    }
+    false
+}
+
+priv fn reserved_ground(parts: [Block],x: f64,y: f64) -> bool {
+    for b in parts {
+        if b.feature == .Road || b.feature == .Tunnel || b.feature == .Cache {
+            if std.f64.abs(x-b.x) < 68.0 && std.f64.abs(y-b.y) < 68.0 { return true }
+        }
+        if b.feature == .Ford || b.feature == .Stream || b.feature == .Marsh {
+            if std.f64.abs(x-b.x) < b.rx+28.0 && std.f64.abs(y-b.y) < b.ry+28.0 { return true }
+        }
+    }
+    false
+}
+
+priv fn on_route(parts: [Block],x: f64,y: f64,r: f64) -> bool {
+    for b in parts {
+        if b.feature == .Road && std.f64.abs(x-b.x) < r && std.f64.abs(y-b.y) < r { return true }
+    }
+    false
+}
+
+// Rasterize existing cover once, then walk back from the porch to the primary gate.
+priv fn trail(mut parts: Vec<Block>,world: u64,sx: f64,sy: f64) {
+    let prev = Vec.filled<u64>(281*201,0)
+    for i in castle_count(parts)..parts.len() {
+        let b = parts[i]
+        let left = clamp((b.x-b.rx+6900.0)/50.0,0.0,281.0).to_u64()
+        let right = clamp((b.x+b.rx+7100.0)/50.0,0.0,281.0).to_u64()
+        let top = clamp((b.y-reach_y(b)+4860.0)/50.0,0.0,201.0).to_u64()
+        let bottom = clamp((b.y+reach_y(b)+5140.0)/50.0,0.0,201.0).to_u64()
+        for j in top..bottom {
+            for k in left..right {
+                if rock_hit(b,k.to_f64()*50.0-7000.0-b.x,j.to_f64()*50.0-5000.0-b.y,0.0,0.0,56.0) <= 1.0 {
+                    prev[j*281+k] = 1
+                }
+            }
+        }
+    }
+    // Ten cells from the central spawn in the gate direction.
+    let center: u64 = 100*281+140
+    let gates = [center+10,center+2810,center-10,center-2810]
+    let start = gates[world%4]
+    let goal = ((sy+5125.0)/50.0).to_u64()*281+((sx+7025.0)/50.0).to_u64()
+    let queue: Vec<u64> = [start]
+    prev[start] = start
+    for i in 0..prev.len() {
+        if i >= queue.len() || prev[goal] != 0 { break }
+        let k = queue[i]
+        if k%281 < 2 || k%281 > 278 || k/281 < 2 || k/281 > 198 { continue }
+        for n in [k+1,k-1,k+281,k-281,k+282,k-282,k+280,k-280] {
+            if prev[n] != 0 { continue }
+            let x = (n%281).to_f64()*50.0-7000.0
+            let y = (n/281).to_f64()*50.0-5000.0
+            if x*x+y*y < 490.0*490.0 || (std.f64.abs(x-sx) < 110.0 && std.f64.abs(y-sy) < 70.0) { continue }
+            prev[n] = k
+            queue.push(n)
+        }
+    }
+    if prev[goal] < 2 { return }
+    let k = goal
+    while true {
+        let x = (k%281).to_f64()*50.0-7000.0
+        let y = (k/281).to_f64()*50.0-5000.0
+        parts.push(Block { feature: .Road,x: x,y: y,rx: 40.0,ry: 40.0 })
+        if k == start { break }
+        k = prev[k]
+    }
+    let a = (world%4).to_f64()*1.570796327
+    for j in 0..5 {
+        let r = 450.0-50.0*j.to_f64()
+        parts.push(Block { feature: .Road,x: std.f64.cos(a)*r,y: std.f64.sin(a)*r,rx: 40.0,ry: 40.0 })
+    }
+}
+
+priv fn hinterland(mut parts: Vec<Block>,world: u64,sx: f64,sy: f64,mut rng: std.rand.Rng) {
+    let tier = depth(world)
+    let first = parts.len()
+    trail(mut parts,world,sx,sy)
+    let end = parts.len()
+    let types: [Feature; 5] = [.Flowers,.Reeds,.Marsh,.Crater,.Ford]
+    for j in 0..(45+tier*65) {
+        let x = rng.range_f64(-6650.0,6650.0)
+        let y = rng.range_f64(-4670.0,4670.0)
+        let r = rng.range_f64(88.0,165.0+tier.to_f64()*32.0)
+        if std.f64.hypot(x,y) < 600.0+r || std.f64.hypot(x-sx,y-sy) < 210.0+r { continue }
+        if trace(parts[0..first],x,y,0.0,0.0,r*0.6) <= 1.0 { continue }
+        let f = types[j%5]
+        parts.push(Block { feature: f,x: x,y: y,rx: r,ry: r*0.71 })
+        if f == .Ford {
+            for sign in [-1.0f64,1.0] {
+                for k in 1..(tier+2) {
+                    let u = x+sign*r*(0.45+0.65*k.to_f64())
+                    let v = y+r*0.22*std.f64.sin(sign*k.to_f64())
+                    if std.f64.abs(u) > 6800.0 || std.f64.hypot(u,v) < 750.0 || std.f64.hypot(u-sx,v-sy) < 265.0 { break }
+                    if trace(parts[0..first],u,v,0.0,0.0,r*0.3) <= 1.0 { break }
+                    parts.push(Block { feature: .Stream,x: u,y: v,rx: r*0.59,ry: r*0.41 })
+                }
+            }
+        }
+    }
+    if end <= first+18 { return }
+    let stash = false
+    for j in 0..(tier*3) {
+        let hub = parts[first+9+(end-first-18)*(2*j+1)/(tier*6)]
+        for k in 0..(4+tier) {
+            let x = hub.x+rng.range_f64(-295.0,295.0)
+            let y = hub.y+rng.range_f64(-295.0,295.0)
+            if std.f64.hypot(x,y) < 720.0 || std.f64.hypot(x-sx,y-sy) < 265.0 { continue }
+            if on_route(parts[first..end],x,y,125.0) || trace(parts,x,y,0.0,0.0,110.0) <= 1.0 { continue }
+            let f: Feature = if k < 2 && tier >= 2 { .Lookout } else { .Ruin }
+            parts.push(Block { feature: f,x: x,y: y,rx: 52.0,ry: 42.0 })
+            if !stash && f == .Ruin && trace(parts,x,y+80.0,0.0,0.0,22.0) > 1.0 {
+                parts.push(Block { feature: .Cache,x: x,y: y+80.0,rx: 22.0,ry: 22.0 })
+                stash = true
+            }
+        }
+    }
+    for j in 0..first {
+        let b = parts[j]
+        if b.feature != .Cliff { continue }
+        let x = b.x
+        if tier >= 2 && b.rx > 700.0 && j%3 < tier-1 && std.f64.abs(b.y)+b.ry < 4770.0 {
+            let north = b.y-b.ry-44.0
+            let south = b.y+b.ry+44.0
+            if std.f64.hypot(x-sx,b.y-sy) > b.ry+300.0 && trace(parts,x,north,0.0,-65.0,16.0) > 1.0 && trace(parts,x,south,0.0,65.0,16.0) > 1.0 && !on_route(parts[first..end],x,north,100.0) && !on_route(parts[first..end],x,south,100.0) {
+                parts.push(Block { feature: .Tunnel,x: x,y: north,rx: 38.0,ry: 30.0 })
+                parts.push(Block { feature: .Tunnel,x: x,y: south,rx: 38.0,ry: 30.0 })
+                continue
+            }
+        }
+        let y = b.y+b.ry+175.0
+        if std.f64.abs(y) > 4850.0 || std.f64.hypot(x-sx,y-sy) < 250.0 || on_route(parts[first..end],x,y,120.0) { continue }
+        if trace(parts,x,y,0.0,0.0,106.0) > 1.0 {
+            parts.push(Block { feature: .Timber,x: x,y: y,rx: 64.0,ry: 13.0 })
+        }
+    }
+}

@@ -65,6 +65,7 @@ priv fn draw(w: f64, h: f64, x: f64, y: f64, zoom: f64, blocks: [Block], group: 
     Gl.point(0.0,2.0*h)
     Gl.end()
     Gl.disable(0x0de1)
+    if world != 0 { draw_trails(blocks,world,w-x*zoom,h-y*zoom,zoom,w,h,time) }
     draw_outcrops(blocks,world,w-x*zoom,h-y*zoom,zoom,w,h)
     if cached && zoom <= 2.5 {
         filtered_scenery(w-x*zoom,h-y*zoom,zoom,3)
@@ -104,6 +105,7 @@ priv fn draw(w: f64, h: f64, x: f64, y: f64, zoom: f64, blocks: [Block], group: 
     Gl.reset()
     Gl.translate(w-x*zoom,h-y*zoom,0.0)
     Gl.scale(zoom,zoom,1.0)
+    draw_cache(blocks,group[0])
     draw_supplies(group)
     effects(shots,world)
     draw_sky(birds,w,h,x,y,zoom,time,world)

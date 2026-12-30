@@ -100,7 +100,12 @@ priv fn composite(group: [Actor],w: f64,h: f64,x: f64,y: f64,zoom: f64,samples: 
 // Bake static scenery at twice world resolution in four tiles. The transparent
 // border keeps texture seams out of the visible area at all playable scales.
 priv fn bake_castle(blocks: [Block],world: u64) -> bool needs { Gl } {
-    bake_scenery(blocks,world,3) && bake_scenery(blocks,world,8)
+    if !bake_scenery(blocks,world,3) || !bake_scenery(blocks,world,8) { return false }
+    if castle_count(blocks)+1 == blocks.len() { return true }
+    if !bake_scenery(blocks,world,16) { return false }
+    if world != 0 && !bake_scenery(blocks,world,20) { return false }
+    if !foundry(world) && !living_keep(world) { return true }
+    bake_scenery(blocks,world,17) && bake_scenery(blocks,world,18) && (!foundry(world) || bake_scenery(blocks,world,19))
 }
 
 priv fn bake_scenery(blocks: [Block],world: u64,texture: u32) -> bool needs { Gl } {
@@ -124,7 +129,9 @@ priv fn bake_scenery(blocks: [Block],world: u64,texture: u32) -> bool needs { Gl
         Gl.reset()
         Gl.translate(1024.0-left.to_f64(),bottom.to_f64(),0.0)
         Gl.scale(2.0,2.0,1.0)
-        if texture == 3 { citadel(blocks[0..castle_count(blocks)],world) } else { storefront(world) }
+        if texture == 3 { citadel(blocks[0..castle_count(blocks)],world) } else if texture == 8 { storefront(world) }
+        else if texture == 20 { trail_art(world) }
+        else { habitat_art(world,texture) }
         Gl.copy(0x0de1,0,left.to_i32(),bottom.to_i32(),0,0,1024,768)
     }
     Gl.reset()

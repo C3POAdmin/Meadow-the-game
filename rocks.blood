@@ -55,6 +55,14 @@ priv fn outcrops(mut parts: Vec<Block>,world: u64,sx: f64,sy: f64,mut rng: std.r
                 else { rng.range_f64(24.0,66.0+145.0*d*d) }
             let height = if tier < 2 { r*rng.range_f64(0.24,0.48) } else { r*rng.range_f64(0.62,1.18) }
             let b = Block { feature: if tier < 2 { .Cliff } else { .Rock },x: x,y: y,rx: r,ry: height }
+            // Keep industrial roofs nearly level in the same sheared collision hull.
+            if tier < 2 && foundry(world) {
+                for _ in 0..40 {
+                    if std.f64.abs(cliff_slope(b)) < 0.065 { break }
+                    b.x += 1.0
+                }
+                if std.f64.abs(cliff_slope(b)) >= 0.065 { continue }
+            }
             if !open_site(parts,first,b,sx,sy) { continue }
             let prior = parts.len()
             parts.push(b)

@@ -95,7 +95,7 @@ priv fn advance(shots: [Shot], blocks: [Block], mut group: Vec<Actor>, dt: f64) 
             if !b.beam { b.flame = 0.32 }
             if victim < group.len() {
                 let q = group[victim].clone()
-                strike(mut q,b.power)
+                terrain_strike(mut q,b.power,blocks)
                 if q.fallen && enemy(q.kind) && b.owner == 0 && group[0].kind == .Soldier {
                     group[0].kills += 1
                     group[0].points += reward(q.world)

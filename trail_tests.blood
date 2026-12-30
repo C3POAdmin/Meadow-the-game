@@ -1,0 +1,68 @@
+namespace meadow
+
+test "trails connect deeper districts and keep Meadow untouched" {
+    for seed in [817u64,1,2,3,4,5,6,7,8,9,10,11,12] {
+        for world in 0..world_count() {
+            let parts = district(world,seed)
+            let shop = parts[parts.len()-1]
+            let steps: u64 = 0
+            let fields: u64 = 0
+            let last = shop
+            for b in parts {
+                if surface(b.feature) { fields += 1 }
+                if b.feature != .Road { continue }
+                if steps == 0 { assert std.f64.hypot(b.x-shop.x,b.y-shop.y) < 150.0 }
+                else { assert trace(parts,last.x,last.y,b.x-last.x,b.y-last.y,10.0) > 1.0 }
+                last = b
+                steps += 1
+            }
+            if world == 0 || castle_count(parts)+1 == parts.len() { assert fields == 0 }
+            else {
+                assert steps > 60 && fields > steps+depth(world)*10
+                assert std.f64.hypot(last.x,last.y) < 550.0
+            }
+        }
+    }
+}
+
+test "trail cover conceals until firing and craters soften hits" {
+    let p = actor(.Soldier,0.0,0.0,0.0)
+    let e = actor(.Redcap,200.0,0.0,0.0)
+    let field = Block { feature: .Reeds,x: 0.0,y: 0.0,rx: 90.0,ry: 80.0 }
+    assert !sees(e,p,[field])
+    p.recoil = 0.1
+    assert sees(e,p,[field])
+    field.feature = .Crater
+    terrain_strike(mut p,1,[field])
+    assert p.hp > 90 && p.hp < 100
+}
+
+test "trail caches are once per world and tunnels exit clear of the opposite trigger" {
+    let p = actor(.Soldier,0.0,0.0,0.0)
+    p.world = 7
+    let cache = Block { feature: .Cache,x: 0.0,y: 0.0,rx: 22.0,ry: 22.0 }
+    explore(mut p,[cache],[])
+    explore(mut p,[cache],[])
+    assert p.cash == payout(7)
+    p.world = 12
+    assert unclaimed(p)
+    let north = Block { feature: .Tunnel,x: 0.0,y: 0.0,rx: 38.0,ry: 30.0 }
+    let south = north
+    south.y = 450.0
+    explore(mut p,[north,south],[])
+    assert p.y == 502.0
+    explore(mut p,[north,south],[])
+    assert p.y == 502.0
+    p.y = 450.0
+    explore(mut p,[north,south],[])
+    assert p.y == -52.0
+}
+
+test "trail crossings keep planks dry with slower wading at either side" {
+    let p = actor(.Soldier,0.0,0.0,0.0)
+    let ford = Block { feature: .Ford,x: 0.0,y: 0.0,rx: 150.0,ry: 95.0 }
+    assert footing(ground_at([ford],p)) == 1.0
+    p.x = 65.0
+    assert footing(ground_at([ford],p)) < 1.0
+    assert footing(.Road) > 1.0
+}
