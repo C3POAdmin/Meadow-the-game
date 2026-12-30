@@ -41,7 +41,7 @@ priv fn projection(w: f64,h: f64) needs { Gl } {
     Gl.reset()
 }
 
-priv fn draw(w: f64, h: f64, x: f64, y: f64, zoom: f64, blocks: [Block], group: [Actor], shots: [Shot], time: f64, birds: [Flight],cached: bool) needs { Gl } {
+priv fn draw(w: f64, h: f64, x: f64, y: f64, zoom: f64, blocks: [Block], group: [Actor], shots: [Shot], time: f64, birds: [Flight],cached: bool,full: bool) needs { Gl } {
     projection(w,h)
     let samples = prepare(group,w,h,zoom)
     Gl.reset()
@@ -94,7 +94,7 @@ priv fn draw(w: f64, h: f64, x: f64, y: f64, zoom: f64, blocks: [Block], group: 
     draw_supplies(group)
     effects(shots,world)
     draw_sky(birds,w,h,x,y,zoom,time,world)
-    health_display(group,w,h)
+    health_display(group,w,h,hud_offset(full))
 
 }
 
@@ -152,7 +152,16 @@ priv fn uniform(s: Actor,view: f64) needs { Gl } {
     oval(5.0,1.5,1.6,1.3,0xf4aa69)
     Gl.rotate((view-s.angle)*57.295779513,0.0,0.0,1.0)
     Gl.translate(-1.6*std.f64.sin(view),-1.6*std.f64.cos(view),0.0)
-    helmet()
+    if s.kind == .Redcap {
+        // Stitched crown and a curved peak pointing along the rifle.
+        oval(4.6,0.0,4.4,5.7,0x40151a)
+        oval(4.6,0.0,3.6,4.9,0xc11824)
+        oval(-1.0,0.0,6.7,6.9,0x40151a)
+        oval(-1.0,0.0,6.0,6.2,0xdd1524)
+        oval(-1.8,-1.0,4.7,4.6,0xff3640)
+        oval(-2.4,-2.6,2.8,1.8,0xff7160)
+        oval(-1.0,0.0,0.85,0.85,0x95121c)
+    } else { helmet() }
 }
 
 priv fn helmet() needs { Gl } {
@@ -213,7 +222,7 @@ priv fn character(p: Actor) needs { Gl } {
         }
         Gl.end()
     }
-    if p.world >= 5 && (p.kind == .Machine || p.kind == .Beast) { return frontier_enemy(p) }
+    if p.world >= 5 && !copper(p.world) && enemy(p.kind) { return frontier_enemy(p) }
     if p.kind == .Beast { return beast(p) }
     if afloat(p) { return rower(p) }
     if p.fallen && p.kind != .Machine {
@@ -225,8 +234,8 @@ priv fn character(p: Actor) needs { Gl } {
     if p.kind == .Walker {
         let size = 1.6*p.height/58.0
         Gl.scale(if std.f64.cos(view) < 0.0 { -size } else { size },size,1.0)
-        explorer(gait(p),std.f64.sin(view),std.f64.sqrt(std.f64.max(0.0,1.0-std.f64.sin(view)*std.f64.sin(view))))
-    } else if p.kind == .Soldier {
+        explorer(p.world == 0,gait(p),std.f64.sin(view),std.f64.sqrt(std.f64.max(0.0,1.0-std.f64.sin(view)*std.f64.sin(view))))
+    } else if p.kind == .Soldier || p.kind == .Redcap {
         Gl.scale(p.height/18.0,p.height/18.0,1.0)
         uniform(p,view)
     } else {
@@ -234,20 +243,3 @@ priv fn character(p: Actor) needs { Gl } {
         machine(p,view)
     }
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

@@ -1,6 +1,6 @@
 namespace meadow
 
-priv fn explorer(phase: f64,front: f64,profile: f64) needs { Gl } {
+priv fn explorer(meadow: bool,phase: f64,front: f64,profile: f64) needs { Gl } {
     let ink: u32 = 0x302638
     let skin: u32 = 0xffbb7b
     let step = std.f64.sin(phase)
@@ -46,8 +46,8 @@ priv fn explorer(phase: f64,front: f64,profile: f64) needs { Gl } {
             oval(-profile*3.0,-10.0,9.0,7.0,0x503337)
         }
         oval(0.0,-19.0,15.0,10.0,ink)
-        oval(0.0,-19.0,13.5,8.5,0xe33d2c)
-        oval(-2.0,-21.0,9.0,5.0,0xff6040)
+        oval(0.0,-19.0,13.5,8.5,if meadow { 0xb38b4c } else { 0xe33d2c })
+        oval(-2.0,-21.0,9.0,5.0,if meadow { 0xf0d08a } else { 0xff6040 })
         if front > 0.0 {
             oval(profile*8.0,-16.0,12.0,3.0,ink)
             oval(profile*8.0,-17.0,11.5,2.5,0xff5333)
@@ -76,11 +76,9 @@ priv fn explorer(phase: f64,front: f64,profile: f64) needs { Gl } {
     oval(-6.0,-10.0,5.0,7.0,ink)
     oval(-3.0,-8.0,3.0,3.0,skin)
     oval(-1.0,-19.0,15.0,10.0,ink)
-    oval(-1.0,-19.0,13.5,8.5,0xe33d2c)
-    oval(-3.0,-21.0,9.0,5.0,0xff6040)
+    oval(-1.0,-19.0,13.5,8.5,if meadow { 0xb38b4c } else { 0xe33d2c })
+    oval(-3.0,-21.0,9.0,5.0,if meadow { 0xf0d08a } else { 0xff6040 })
     oval(9.0,-17.0+front*5.0,11.0,3.0,ink)
-    oval(9.0,-18.0+front*5.0,10.0,2.2,0xff5333)
+    oval(9.0,-18.0+front*5.0,10.0,2.2,if meadow { 0xe7b864 } else { 0xff5333 })
     oval(-2.0,-27.0,2.4,1.8,0xffbe48)
 }
-
-

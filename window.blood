@@ -14,7 +14,11 @@ priv extern service Win {
     fn address(module: u64, name: std.ffi.CStr) -> u64 = "GetProcAddress"
     fn set_proc(hwnd: u64, index: i32, proc: u64) -> u64 = "SetWindowLongPtrA"
     fn dpi() -> i32 = "SetProcessDPIAware"
-    fn adjust(@ptr mut rect: [i32], style: u32, menu: i32) -> i32 = "AdjustWindowRect"
+    fn metric(index: i32) -> i32 = "GetSystemMetrics"
+    fn resize(hwnd: u64,after: u64,x: i32,y: i32,width: i32,height: i32,flags: u32) -> i32 = "SetWindowPos"
+    fn monitor(hwnd: u64,flags: u32) -> u64 = "MonitorFromWindow"
+    fn bounds(monitor: u64,@ptr mut info: [i32]) -> i32 = "GetMonitorInfoW"
+    fn send(hwnd: u64,msg: u32,wparam: u64,lparam: i64) -> i64 = "SendMessageA"
     fn create(ex: u32, class_name: std.ffi.CStr, title: std.ffi.CStr, style: u32, x: u32, y: u32, w: i32, h: i32, parent: u64, menu: u64, instance: u64, arg: u64) -> u64 = "CreateWindowExA"
     fn show(hwnd: u64, mode: i32) -> i32 = "ShowWindow"
     fn dc(hwnd: u64) -> u64 = "GetDC"
@@ -43,13 +47,11 @@ priv extern service Win {
 
 priv fn open() -> u64 needs { Win } {
     Win.dpi()
-    let rect: Vec<i32> = [0, 0, 1400, 1000]
-    let style: u32 = 0x00c80104
-    Win.adjust(mut rect, style, 0)
-    let hwnd = Win.create(0, c"STATIC", c"Meadow   |   Move to aim and follow    Left-click to shoot    Wheel to zoom / star map    Right-drag to pan    F to find soldier    R to restart", style, 0x80000000, 0x80000000, rect[2]-rect[0], rect[3]-rect[1], 0, 0, 0, 0)
+    // WS_POPUP keeps the client area borderless in both display modes.
+    let hwnd = Win.create(0,c"STATIC",c"Meadow",0x80000000,0,0,Win.metric(0),Win.metric(1),0,0,0,0)
     if hwnd == 0 { return 0 }
     // Replace the static control handler with standard top-level window behavior.
-    // Windows handles caption hit testing and the native move loop.
+    // The drag handle delegates movement to the native window loop.
     let proc = Win.address(Win.module(c"user32.dll"),c"DefWindowProcA")
     if proc == 0 || Win.set_proc(hwnd,-4,proc) == 0 { return 0 }
     let dc = Win.dc(hwnd)
@@ -75,7 +77,7 @@ priv fn result_click(shown: i64,clicked: i64) -> bool {
     elapsed >= 500 && elapsed < 2147483648
 }
 
-priv fn poll(hwnd: u64,shown: i64, mut drag: Drag, freq: i64, mut last: i64, mut dt: f64, mut wheel: f64, mut dx: f64, mut dy: f64, mut mx: f64, mut my: f64, mut w: f64, mut h: f64) -> bool needs { Win } {
+priv fn poll(hwnd: u64,shown: i64,mut full: bool, mut drag: Drag, freq: i64, mut last: i64, mut dt: f64, mut wheel: f64, mut dx: f64, mut dy: f64, mut mx: f64, mut my: f64, mut w: f64, mut h: f64) -> bool needs { Win } {
     wheel = 1.0
     dx = 0.0
     dy = 0.0
@@ -86,18 +88,39 @@ priv fn poll(hwnd: u64,shown: i64, mut drag: Drag, freq: i64, mut last: i64, mut
         while Win.peek(mut msg, 0, 0, 0, 1) != 0 {
             let event = msg[2]
             let x = msg[6].to_i16().to_i32()
-            let y = msg[6] >> 16
+            let client_y = msg[6] >> 16
+            let y = client_y-caption_height(full)
             // Close, quit, system close, title-bar X, or keyboard X.
             if event == 0x10 || event == 0x12 || (event == 0x112 && (msg[4] & 0xfff0) == 0xf060) || (event == 0xa1 && msg[4] == 20) || (event == 0x100 && msg[4] == 88) {
                 return false
             }
+            if event == 0x100 && msg[4] == 122 && (msg[6] & 0x40000000) == 0 {
+                if toggle_display(hwnd,full) { full = !full }
+                drag.fire = false
+                drag.moved = false
+                continue
+            }
             if event == 0x201 || event == 0x203 {
                 if shown >= 0 && !result_click(shown,msg[8].to_u32().to_i64()) { continue }
+                Win.rect(hwnd,mut r)
+                let control = display_hit(x,client_y,full,r[2])
+                if control != .None {
+                    drag.fire = false
+                    drag.moved = false
+                    if control == .Close { return false }
+                    if control == .Toggle && toggle_display(hwnd,full) { full = !full }
+                    if control == .Move {
+                        let _ = Win.release()
+                        let _ = Win.send(hwnd,0x112,0xf012,0)
+                    }
+                    continue
+                }
                 drag.fire = true
                 
                 drag.x = x
                 drag.y = y
             } else if event == 0x204 {
+                if y < 0 { continue }
                 Win.capture(hwnd)
                 drag = Drag { active: true, fire: false, moved: false, x: x, y: y }
             } else if event == 0x205 {
@@ -126,11 +149,11 @@ priv fn poll(hwnd: u64,shown: i64, mut drag: Drag, freq: i64, mut last: i64, mut
         Win.sleep(50)
     }
     w = r[2].to_f64() * 0.5
-    h = r[3].to_f64() * 0.5
+    h = (r[3]-caption_height(full)).to_f64()*0.5
     Win.cursor(mut r)
     Win.client(hwnd, mut r)
     mx = r[0].to_f64() - w
-    my = r[1].to_f64() - h
+    my = (r[1]-caption_height(full)).to_f64()-h
     let now: i64 = 0
     Win.counter(mut now)
     let spare = 16.67 - 1000.0 * (now - last).to_f64() / freq.to_f64()
@@ -152,3 +175,108 @@ test "decode packed mouse coordinates" {
 
 
 
+
+test "display controls reserve clicks without scaling the view" {
+    assert display_hit(40,37,true,1400) == .None
+    assert display_hit(96,37,true,1400) == .None
+    assert display_hit(1300,37,true,1400) == .Toggle
+    assert display_hit(1354,37,true,1400) == .Close
+    assert display_hit(5074,37,true,5120) == .Close
+    assert display_hit(5074,61,true,5120) == .None
+    assert display_hit(151,37,true,1400) == .None
+    assert display_hit(0,0,false,1400) == .Move
+    assert display_hit(900,35,false,1400) == .Move
+    assert display_hit(900,36,false,1400) == .None
+    assert display_hit(1328,14,false,1400) == .Toggle
+    assert display_hit(1399,14,false,1400) == .Close
+    assert display_hit(1000,17,false,1024) == .Close
+    assert window_extent(3440,1400,1024) == 1400
+    assert window_extent(900,1000,768) == 810
+    assert window_extent(740,1000,768) == 740
+}
+
+
+@derive(Copy, Eq) priv enum DisplayControl { None, Toggle, Close, Move }
+
+priv fn caption_height(full: bool) -> i32 { if full { 0 } else { 36 } }
+
+priv fn button_offset(width: i32) -> i32 { width-144 }
+
+priv fn hud_offset(full: bool) -> f64 { if full { 60.0 } else { 0.0 } }
+
+priv fn display_hit(x: i32,y: i32,full: bool,width: i32) -> DisplayControl {
+    if x < 0 || x >= width || y < 0 { return .None }
+    if !full {
+        if y >= caption_height(full) { return .None }
+        if x >= width-48 { return .Close }
+        if x >= width-96 { return .Toggle }
+        return .Move
+    }
+    let local = x-button_offset(width)
+    if y < 16 || y >= 60 || local < 16 { return .None }
+    if local < 68 { return .Toggle }
+    if local >= 72 && local < 124 { return .Close }
+    .None
+}
+
+priv fn hovered_control(full: bool,w: f64,h: f64,mx: f64,my: f64) -> DisplayControl {
+    display_hit((w+mx).to_i32(),(h+my).to_i32()+caption_height(full),full,(2.0*w).to_i32())
+}
+priv fn window_extent(available: i32,preferred: i32,minimum: i32) -> i32 {
+    std.num.min(available,std.num.min(preferred,std.num.max(minimum,available*9/10)))
+}
+
+priv fn toggle_display(hwnd: u64,full: bool) -> bool needs { Win } {
+    // MONITORINFO contains the display rectangle followed by the work area.
+    let info = Vec.filled<i32>(10,0)
+    info[0] = 40
+    if Win.bounds(Win.monitor(hwnd,2),mut info) == 0 { return false }
+    let i: u64 = if full { 5 } else { 1 }
+    let width = info[i+2]-info[i]
+    let height = info[i+3]-info[i+1]
+    let w = if full { window_extent(width,1400,1024) } else { width }
+    let h = if full { window_extent(height,1000+caption_height(false),768+caption_height(false)) } else { height }
+    Win.resize(hwnd,0,info[i]+(width-w)/2,info[i+1]+(height-h)/2,w,h,0x0040) != 0
+}
+
+// The game viewport ends below the caption. Only this pass uses the full client area.
+priv fn caption(w: f64,h: f64,hover: DisplayControl) needs { Gl } {
+    let mid = caption_height(false).to_f64()*0.5
+    projection(w,h+mid)
+    let edge = w*2.0
+    let ink: u32 = 0xf3f6fc
+    let fill: u32 = if hover == .Toggle { 0x424956 } else { 0x232832 }
+    Gl.begin(7)
+    box(w,mid,w,mid,0x232832)
+    box(w,mid*2.0-0.5,w,0.5,0x485365)
+    box(edge-72.0,mid,24.0,mid,fill)
+    if hover == .Close { box(edge-24.0,mid,24.0,mid,0xc42b1c) }
+    box(edge-72.0,mid,6.0,6.0,ink)
+    box(edge-72.0,mid,5.0,5.0,fill)
+    Gl.end()
+    disc(21.0,mid,9.0,hue(0),1.0,5)
+    disc(21.0,mid,11.0,hue(0),0.65,6)
+    label("MEADOW",78.0,mid-6.0,2.0,ink)
+    limb(edge-30.0,mid-6.0,edge-18.0,mid+6.0,0.9,ink)
+    limb(edge-30.0,mid+6.0,edge-18.0,mid-6.0,0.9,ink)
+}
+
+priv fn present(full: bool,w: f64,h: f64,mx: f64,my: f64) -> i32 needs { Win, Gl } {
+    let hover = hovered_control(full,w,h,mx,my)
+    if !full {
+        caption(w,h,hover)
+    } else {
+        Gl.reset()
+        Gl.translate(button_offset((2.0*w).to_i32()).to_f64(),0.0,0.0)
+        let ink: u32 = 0xe5f2ff
+        Gl.begin(7)
+        box(42.0,38.0,26.0,22.0,if hover == .Toggle { 0x235f6a } else { 0xea101928 })
+        box(98.0,38.0,26.0,22.0,if hover == .Close { 0xb13e43 } else { 0xea101928 })
+        box(42.0,38.0,12.0,10.0,ink)
+        box(42.0,40.0,10.0,6.0,0x182a40)
+        Gl.end()
+        limb(90.0,30.0,106.0,46.0,1.7,ink)
+        limb(90.0,46.0,106.0,30.0,1.7,ink)
+    }
+    Win.swap(Gl.dc())
+}

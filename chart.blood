@@ -33,6 +33,8 @@ priv fn recenter(mut map: Chart,id: u64) {
 // 5 x 7 capitals, one column per byte, top pixel first.
 priv fn glyph(c: u8) -> u64 {
     match c {
+        // Plus, lightning bolt and shield for the combat key.
+        43 => 0x08083e0808, 33 => 0x0c4e3f1908, 35 => 0x1f2141211f,
         37 => 0x6313086463, 48 => 0x3e5149453e, 49 => 0x00427f4000, 50 => 0x4261514946,
         51 => 0x2141454b31, 52 => 0x1814127f10, 53 => 0x2745454539,
         54 => 0x3c4a494930, 55 => 0x0171090503, 56 => 0x3649494936,
@@ -49,14 +51,18 @@ priv fn glyph(c: u8) -> u64 {
 }
 
 priv fn label(name: str,x: f64,y: f64,size: f64,color: u32) needs { Gl } {
-    let left = x-(name.len().to_f64()*7.0-3.0)*size*0.5
+    pixel_text(name,x,y,size,7.0,color)
+}
+
+priv fn pixel_text(name: str,x: f64,y: f64,size: f64,pitch: f64,color: u32) needs { Gl } {
+    let left = x-((name.len().to_f64()-1.0)*pitch+4.0)*size*0.5
     Gl.begin(7)
     for i in 0..name.len() {
         let g = glyph(name.byte(i))
         for col in 0..5 {
             for row in 0..7 {
                 if (g >> ((4-col)*8+row)) & 1 != 0 {
-                    box(left+(i*7+col).to_f64()*size,y+row.to_f64()*size,size*0.51,size*0.51,color)
+                    box(left+(i.to_f64()*pitch+col.to_f64())*size,y+row.to_f64()*size,size*0.51,size*0.51,color)
                 }
             }
         }
@@ -96,7 +102,25 @@ priv fn disc(x: f64,y: f64,r: f64,c: u32,alpha: f64,id: u32) needs { Gl } {
     Gl.disable(0x0de1)
 }
 
-priv fn star_chart(map: Chart,w: f64,h: f64) needs { Gl, Win } {
+priv fn planet_label(id: u64,x: f64,y: f64,size: f64,color: u32) needs { Gl } {
+    let name = world_name(id)
+    let power = "!${bonus_text(fire_bonus(id))}"
+    let armour = "#${bonus_text(armour_bonus(id))}"
+    let text = size
+    let width = std.f64.max(name.len().to_f64()*3.0*size,armour.len().to_f64()*3.0*text)+1.0
+    let top = y-3.0*size
+    let fire_y = y+9.0*size
+    let armour_y = fire_y+9.0*text
+    let bottom = armour_y+7.5*text
+    Gl.begin(7)
+    box(x,(top+bottom)*0.5,width,(bottom-top)*0.5,0xf0060a19)
+    Gl.end()
+    pixel_text(name,x,y,size,6.0,color)
+    pixel_text(power,x,fire_y,text,6.0,0xffaa70)
+    pixel_text(armour,x,armour_y,text,6.0,0x79caff)
+}
+
+priv fn star_chart(map: Chart,w: f64,h: f64,full: bool) needs { Gl } {
     projection(w,h)
     Gl.disable(0x0de1)
     Gl.begin(7)
@@ -164,14 +188,19 @@ priv fn star_chart(map: Chart,w: f64,h: f64) needs { Gl, Win } {
         if i == map.origin {
             disc(x,y,39.0*z,0xe7ffff,0.92,6)
         }
-        let size: f64 = if z > 0.65 { 2.0 } else if z > 0.29 { 1.45 } else { 1.0 }
-        let ty = y+46.0*z
-        Gl.begin(7)
-        box(x,ty+size*3.0,world_name(i).len().to_f64()*3.5*size+5.0,6.0*size,0xe9060a19)
-        Gl.end()
-        label(world_name(i),x,ty,size,if local && i == selected { hue(i) } else if local { 0xeaf4ff } else { 0x8f9ab7 })
+        let size: f64 = if z >= 0.28 { 2.0 } else { 1.0 }
+        // Give Meadow's immediate neighbours room at overview scale.
+        let gap = std.f64.max(0.0,45.0*size-256.0*z)
+        let offset = if i == 3 { -gap } else if i == 1 { gap } else { 0.0 }
+        planet_label(i,x+offset,y+44.0*z,size,if local && i == selected { hue(i) } else if local { 0xeaf4ff } else { 0x8f9ab7 })
     }
-    label("FROM  ${world_name(map.origin)}",136.0,30.0,2.0,0xc6daff)
+    Gl.begin(7)
+    box(2.0*w-166.0,hud_offset(full)+43.0,153.0,34.0,0xf0060a19)
+    Gl.end()
+    label("ENEMIES VS MEADOW",2.0*w-166.0,hud_offset(full)+18.0,2.0,0xeaf4ff)
+    label("! DAMAGE",2.0*w-238.0,hud_offset(full)+48.0,2.0,0xffaa70)
+    label("# ARMOUR",2.0*w-94.0,hud_offset(full)+48.0,2.0,0x79caff)
+    label("FROM  ${world_name(map.origin)}",312.0,30.0,2.0,0xc6daff)
     Gl.begin(7)
     box(w,2.0*h-38.0,346.0,32.0,0xf0060a19)
     Gl.end()
@@ -182,7 +211,7 @@ priv fn star_chart(map: Chart,w: f64,h: f64) needs { Gl, Win } {
         else { "${world_name(selected)}   NO DIRECT ROUTE" }
     label(info,w,2.0*h-48.0,if w >= 340.0 { 2.0 } else { 1.0 },0xc3d9fa)
     if flying { shuttle(map,w,h,z) }
-    let _ = Win.swap(Gl.dc())
+
 }
 
 
@@ -196,7 +225,7 @@ priv fn navigate(mut map: Chart,drag: Drag,w: f64,h: f64,dx: f64,dy: f64,wheel: 
     if map.pulse >= 1.0 || previous != focus(map.nodes,map.x,map.y) { map.pulse = 0.0 }
     if wheel > 1.0 && map.scale*wheel > 1.01 { return focus(map.nodes,map.x,map.y) }
     if wheel > 0.0 && wheel != 1.0 {
-        let overview = clamp((std.f64.min(w,h)-88.0)/1350.0,0.1,0.6)
+        let overview = clamp((std.f64.min(w,h)-140.0)/1280.0,0.1,0.6)
         map.scale = clamp(map.scale*wheel,overview,1.0)
         if wheel < 1.0 && map.scale == overview {
             map.x = 0.0
@@ -237,8 +266,3 @@ priv fn arrived(mut map: Chart,elapsed: f64) -> bool {
     map.elapsed = std.f64.min(10.0,elapsed)
     map.elapsed >= 10.0
 }
-
-
-
-
-

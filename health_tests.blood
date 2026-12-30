@@ -71,3 +71,12 @@ test "health headings share the stat label margin" {
     assert hud_center(0.0,"POINTS") == hud_center(0.0,"HEALTH")
     assert hud_center(0.0,"SHIELDS")-46.0 == 16.0
 }
+
+test "health planet panel shows signed map bonuses" {
+    assert bonus_text(fire_bonus(0)) == "+0%"
+    assert bonus_text(fire_bonus(3)) == "+10%"
+    assert bonus_text(armour_bonus(24)) == "+600%"
+    for id in 0..world_count() {
+        assert hud_center(0.0,world_name(id))+world_name(id).len().to_f64()*7.0 <= 198.0
+    }
+}

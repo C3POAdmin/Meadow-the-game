@@ -93,3 +93,16 @@ test "focus glow follows available routes" {
     assert !selectable(map,5)
 }
 
+
+test "galaxy combat percentages compare actual hits with Meadow" {
+    assert fire_bonus(0) == 0 && armour_bonus(0) == 0
+    assert fire_bonus(3) == 10 && armour_bonus(3) == 75
+    assert fire_bonus(24) == 40 && armour_bonus(24) == 600
+    for world in 0..world_count() {
+        let p = actor(.Soldier,0.0,0.0,0.0)
+        p.world = world
+        damage(mut p)
+        assert (100-p.hp)*100 == (100+fire_bonus(world))*hit_strength(0)
+        assert monster_hp(world)*100 == (100+armour_bonus(world))*monster_hp(0)
+    }
+}

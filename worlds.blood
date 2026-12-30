@@ -56,7 +56,7 @@ priv fn passable(p: Actor,x: f64,y: f64) -> bool {
 }
 
 priv fn sees(e: Actor,p: Actor,blocks: [Block]) -> bool {
-    if e.kind != .Machine && e.kind != .Beast { return false }
+    if !enemy(e.kind) { return false }
     if p.kind != .Soldier || p.fallen || (e.world == 1 && !bridge(p.x,p.y)) { return false }
     let dx = p.x-e.x
     let dy = p.y-e.y
@@ -69,23 +69,25 @@ priv fn inhabitants(world: u64,blocks: [Block],mut rng: std.rand.Rng) -> Vec<Act
     residents(move p,blocks,mut rng)
 }
 
+priv fn copper(world: u64) -> bool { world == 7 }
+
 priv fn residents(move player: Actor,blocks: [Block],mut rng: std.rand.Rng) -> Vec<Actor> {
     let world = player.world
     let group: Vec<Actor> = [move player]
-    let mechanical = world >= 5 && rng.unit() < 0.5
+    let mechanical = copper(world) || (world >= 5 && rng.unit() < 0.5)
     for _ in 0..2000 {
         if group.len() >= population(world) { break }
         let x = rng.range_f64(-1900.0,1900.0)
         let y = rng.range_f64(-1350.0,1350.0)
         if std.f64.abs(x) < 490.0 && std.f64.abs(y) < 390.0 { continue }
-        let kind: Kind = if group.len() <= 21 { .Walker } else if world == 0 || mechanical { .Machine } else { .Beast }
+        let kind: Kind = if group.len() <= 21 { .Walker } else if world == 0 { .Redcap } else if mechanical { .Machine } else { .Beast }
         let e = actor(kind,x,y,rng.unit()*6.2831853)
         e.world = world
-        if kind == .Machine || kind == .Beast { e.hp = monster_hp(world) }
+        if enemy(kind) { e.hp = monster_hp(world) }
         if kind == .Beast {
             e.height = if world == 1 { 19.0 } else if world == 2 { 64.0 } else { 38.0 }
         }
-        if world >= 5 && kind != .Walker { e.height = 30.0+depth(world).to_f64()*3.5 }
+        if world >= 5 && !copper(world) && kind != .Walker { e.height = 30.0+depth(world).to_f64()*3.5 }
         if trace(blocks,x,y,0.0,0.0,e.height*0.5) <= 1.0 { continue }
         if !passable(e,x,y) || !clear_path(group,group.len(),e,0.0,0.0) { continue }
         e.cooldown = (1.0+rng.unit()*4.0)/fire_rate(world)
@@ -117,8 +119,3 @@ priv fn travel_to(mut group: Vec<Actor>,mut saved: Vec<Vec<Actor>>,world: u64,bl
         }
     }
 }
-
-
-
-
-

@@ -185,6 +185,7 @@ priv fn fire_enemy(mut p: Actor,id: u64,attacking: bool,dt: f64,mut rng: std.ran
         }
     } else if p.cooldown <= 0.0 {
         volley(p,id,mut shots)
+        if p.kind == .Redcap { p.recoil = 0.12 }
         if weapon(p.world,id) == .Beam {
             p.cooldown = beam_duration(p.world)+beam_rest(p.world)
             return
@@ -271,5 +272,3 @@ priv fn weapon_color(world: u64,mode: Weapon) -> u32 {
             else if world == 14 { 0x9500ff } else { 0x00ff44 }
     }
 }
-
-

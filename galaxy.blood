@@ -6,6 +6,16 @@ priv fn reward(world: u64) -> u64 { world+1 }
 
 priv fn monster_hp(world: u64) -> u64 { 4+world }
 
+priv fn hit_strength(world: u64) -> u64 { 10+depth(world) }
+
+priv fn fire_bonus(world: u64) -> u64 {
+    100*(hit_strength(world)-hit_strength(0))/hit_strength(0)
+}
+
+priv fn armour_bonus(world: u64) -> u64 {
+    100*(monster_hp(world)-monster_hp(0))/monster_hp(0)
+}
+
 priv fn population(world: u64) -> u64 { 72+world }
 
 priv fn world_name(id: u64) -> str {

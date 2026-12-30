@@ -161,7 +161,8 @@ priv fn results(board: [ResultRow],rank: u64,saved: bool,w: f64,h: f64,mx: f64,m
         let place = index+1
         let current = place == rank
         let c: u32 = if current { 0x71ffcb } else if index < board.len() { 0xe0eaf7 } else { 0x51647a }
-        label(if current { "$place YOU" } else { "$place" },-291.0,y,2.0,c)
+        label("$place",-291.0,y,2.0,c)
+        if current { label("YOU",-226.0,y,2.0,c) }
         if index >= board.len() { continue }
         let r = board[index]
         label("${r.worlds}",-141.0,y,2.0,c)

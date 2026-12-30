@@ -1,6 +1,6 @@
 namespace meadow
 
-test "fifty machines start clear of walls and people" {
+test "fifty Meadow redcaps start clear of walls and people" {
     let blocks = fortress()
     let rng = std.rand.seeded(41)
     let group = populate(blocks,mut rng)
@@ -12,7 +12,7 @@ test "fifty machines start clear of walls and people" {
         if i <= 21 {
             assert p.kind == .Walker && p.height == group[0].height
         } else {
-            assert p.kind == .Machine && p.height == group[0].height*3.0
+            assert p.kind == .Redcap && p.height == group[0].height
         }
         let r = p.height*0.5
         assert p.x <= -440.0-r || p.x >= 440.0+r || p.y <= -340.0-r || p.y >= 340.0+r
@@ -24,7 +24,7 @@ test "fifty machines start clear of walls and people" {
 test "lethal blue shots disable all kinds and never hit the owner" {
     let blocks = fortress()
     let rng = std.rand.seeded(77)
-    let kinds: Vec<Kind> = [.Walker,.Soldier,.Machine,.Beast]
+    let kinds: Vec<Kind> = [.Walker,.Soldier,.Machine,.Beast,.Redcap]
     for kind in kinds {
         let group: Vec<Actor> = [actor(.Machine,0.0,0.0,0.0),actor(kind,90.0,0.0,0.0)]
         let shots: Vec<Shot> = [launch(group[0],0,0.0)]
@@ -118,12 +118,32 @@ test "fallen actors allow walking straight over them" {
     let rng = std.rand.seeded(17)
     let shots: Vec<Shot> = []
     let blocks = fortress()
-    for kind in [Kind.Machine,Kind.Walker,Kind.Beast] {
+    for kind in [Kind.Machine,Kind.Walker,Kind.Beast,Kind.Redcap] {
         let group: Vec<Actor> = [actor(.Soldier,-60.0,0.0,0.0),actor(kind,0.0,0.0,0.0)]
         assert !clear_path(group,0,group[0],120.0,0.0)
         group[1].fallen = true
         assert clear_path(group,0,group[0],120.0,0.0)
         for _ in 0..20 { move_group(mut group,blocks,mut rng,0.1,0.0,true,200.0,0.0,false,mut shots) }
         assert group[0].x > 60.0 && group[1].x == 0.0
+    }
+}
+
+
+test "Meadow redcaps engage the player and Copper hosts the original machines" {
+    let rng = std.rand.seeded(23)
+    let blocks = fortress()
+    let group: Vec<Actor> = [actor(.Soldier,100.0,0.0,0.0),actor(.Redcap,0.0,0.0,0.0)]
+    let shots: Vec<Shot> = []
+    move_group(mut group,blocks,mut rng,0.1,0.0,false,0.0,0.0,false,mut shots)
+    assert shots.len() == 1 && !shots[0].blue && group[1].x > 0.0
+    let _ = advance(shots,blocks,mut group,0.15)
+    assert group[0].hp == 90
+    assert group[1].hp == monster_hp(0)
+    damage(mut group[1])
+    assert tracked(group[1])
+    let copper = inhabitants(7,stronghold(7),mut rng)
+    for i in 22..copper.len() {
+        assert copper[i].kind == .Machine && copper[i].height == 54.0
+        assert copper[i].hp == monster_hp(7)
     }
 }

@@ -2,7 +2,8 @@ namespace meadow
 
 // Spread the limbs as the body rolls onto its side. Equipment lands separately.
 priv fn fallen_human(p: Actor) needs { Gl } {
-    let army = p.kind == .Soldier
+    let army = p.kind == .Soldier || p.kind == .Redcap
+    let tan = p.kind == .Walker && p.world == 0
     let coat: u32 = if army { 0x839054 } else { 0x26b6b3 }
     let pants: u32 = if army { 0x595b39 } else { 0x375885 }
     let ink: u32 = 0x282331
@@ -37,8 +38,8 @@ priv fn fallen_human(p: Actor) needs { Gl } {
     let hat_x = -4.5*spread
     let hat_y = -7.5-2.5*spread
     oval(hat_x,hat_y,3.9,2.8,ink)
-    oval(hat_x,hat_y,3.4,2.3,if army { 0x939954 } else { 0xff432b })
-    limb(hat_x-2.8,hat_y+1.5,hat_x+3.8,hat_y+1.5,0.65,if army { 0x505634 } else { 0xb82222 })
+    oval(hat_x,hat_y,3.4,2.3,if p.kind == .Soldier { 0x939954 } else if tan { 0xf0d08a } else { 0xff432b })
+    limb(hat_x-2.8,hat_y+1.5,hat_x+3.8,hat_y+1.5,0.65,if p.kind == .Soldier { 0x505634 } else if tan { 0xb38b4c } else { 0xb82222 })
     if army {
         let drop = 4.0+5.5*spread
         limb(drop,6.0,drop+2.0,-7.0,0.85,ink)

@@ -75,7 +75,7 @@ priv fn advance(shots: [Shot], blocks: [Block], mut group: Vec<Actor>, dt: f64) 
             if victim < group.len() {
                 let q = group[victim].clone()
                 damage(mut q)
-                if q.fallen && (q.kind == .Machine || q.kind == .Beast) && b.owner == 0 && group[0].kind == .Soldier {
+                if q.fallen && enemy(q.kind) && b.owner == 0 && group[0].kind == .Soldier {
                     group[0].kills += 1
                     group[0].points += reward(q.world)
                 }
@@ -86,11 +86,3 @@ priv fn advance(shots: [Shot], blocks: [Block], mut group: Vec<Actor>, dt: f64) 
     }
     active
 }
-
-
-
-
-
-
-
-

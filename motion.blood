@@ -59,7 +59,11 @@ priv fn trace_at(blocks: [Block], x: f64, y: f64, dx: f64, dy: f64, radius: f64,
 }
 
 
-@derive(Copy, Eq) priv enum Kind { Walker, Soldier, Machine, Beast }
+@derive(Copy, Eq) priv enum Kind { Walker, Soldier, Redcap, Machine, Beast }
+
+priv fn enemy(kind: Kind) -> bool {
+    kind == .Redcap || kind == .Machine || kind == .Beast
+}
 
 priv struct Actor {
     priv shield: u64
@@ -168,7 +172,7 @@ priv fn move_group(mut group: Vec<Actor>, blocks: [Block], mut rng: std.rand.Rng
     for i in 0..group.len() {
         let p = group[i].clone()
         if p.fallen {
-            if p.tilt == 0.0 && dt > 0.0 && (p.kind == .Machine || p.kind == .Beast) {
+            if p.tilt == 0.0 && dt > 0.0 && enemy(p.kind) {
                 let chance = rng.unit()
                 p.drop = loot(p.world,chance,rng.unit())
                 if p.drop != .Empty { place_supply(mut p,blocks,group[0].x) }
@@ -197,7 +201,7 @@ priv fn move_group(mut group: Vec<Actor>, blocks: [Block], mut rng: std.rand.Rng
                     travel = clamp(d-stop_distance,0.0,65.0*dt)
                 }
             }
-        } else if p.kind == .Machine || p.kind == .Beast {
+        } else if enemy(p.kind) {
             if attacking { p.angle = std.f64.atan2(group[0].y-p.y,group[0].x-p.x) }
             travel = (if attacking { pursuit(p) } else { 29.0 })*dt
             fire_enemy(mut p,i,attacking,dt,mut rng,mut shots)
@@ -286,12 +290,3 @@ priv fn gait(p: Actor) -> f64 {
 priv fn rowing_phase(p: Actor) -> f64 {
     (gait(p)-p.embarked)/3.0
 }
-
-
-
-
-
-
-
-
-

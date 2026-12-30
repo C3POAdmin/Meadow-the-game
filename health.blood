@@ -1,7 +1,7 @@
 namespace meadow
 
 priv fn capacity(kind: Kind) -> u64 {
-    if kind == .Soldier { 100 } else if kind == .Machine || kind == .Beast { monster_hp(0) } else { 1 }
+    if kind == .Soldier { 100 } else if enemy(kind) { monster_hp(0) } else { 1 }
 }
 
 priv fn damage(mut p: Actor) {
@@ -10,7 +10,7 @@ priv fn damage(mut p: Actor) {
     if p.kind == .Soldier {
         let tier = depth(p.world)
         // At full charge the shield deflects up to 60 percent of a hit.
-        loss = ((10+tier)*(500-3*p.shield)+250)/500
+        loss = (hit_strength(p.world)*(500-3*p.shield)+250)/500
         p.shield -= std.num.min(p.shield,4+tier)
     }
     p.hp -= std.num.min(p.hp,loss)
@@ -26,7 +26,7 @@ priv fn damage(mut p: Actor) {
 }
 
 priv fn tracked(p: Actor) -> bool {
-    (p.kind == .Machine || p.kind == .Beast) && !p.fallen && p.recent > 0.0
+    enemy(p.kind) && !p.fallen && p.recent > 0.0
 }
 
 priv fn visible_targets(group: [Actor]) -> u64 {
@@ -37,11 +37,11 @@ priv fn visible_targets(group: [Actor]) -> u64 {
 
 priv fn enemy_color(world: u64) -> u32 {
     if world >= 5 { return hue(world) }
-    if world == 1 { 0xff672e } else if world == 2 { 0xb494ff } else if world == 3 { 0xef7849 } else if world == 4 { 0xe257f7 } else { 0x56bcff }
+    if world == 1 { 0xff672e } else if world == 2 { 0xb494ff } else if world == 3 { 0xef7849 } else if world == 4 { 0xe257f7 } else { 0xff5952 }
 }
 
 priv fn enemy_title(world: u64) -> str {
-    if world == 1 { "CINDERS" } else if world == 2 { "LEVIATHANS" } else if world == 3 { "SCORPIONS" } else if world == 4 { "WATCHERS" } else { "MACHINES" }
+    if world == 1 { "CINDERS" } else if world == 2 { "LEVIATHANS" } else if world == 3 { "SCORPIONS" } else if world == 4 { "WATCHERS" } else { "REDCAPS" }
 }
 
 priv fn meter(fraction: f64,left: f64,y: f64,width: f64,height: f64,color: u32) needs { Gl } {
@@ -76,12 +76,7 @@ priv fn panel(left: f64,top: f64,height: f64,color: u32) needs { Gl } {
     Gl.end()
 }
 
-priv fn health_display(group: [Actor],w: f64,h: f64) needs { Gl } {
-    Gl.reset()
-    let left = 2.0*w-232.0
-    let p = group[0]
-    let tint: u32 = if p.hp <= 30 { 0xff6256 } else { supply_color(.Medical) }
-    let title = if p.fallen { "FALLEN" } else { "RIFLEMAN" }
+priv fn panel_heading(left: f64,title: str,tint: u32) needs { Gl } {
     let center = hud_center(left,title)
     Gl.begin(7)
     box(left+106.0,40.0,106.0,20.0,0xe8101826)
@@ -90,6 +85,34 @@ priv fn health_display(group: [Actor],w: f64,h: f64) needs { Gl } {
     Gl.end()
     label(title,center+1.0,35.0,2.0,0xb0101826)
     label(title,center,34.0,2.0,0xf3f8ff)
+}
+
+priv fn bonus_text(value: u64) -> str { "+${value}%" }
+
+priv fn bonus_row(left: f64,y: f64,name: str,value: u64,color: u32) needs { Gl } {
+    let text = bonus_text(value)
+    label(name,hud_center(left,name),y,2.0,color)
+    label(text,left+198.0-7.0*text.len().to_f64(),y,2.0,color)
+}
+
+priv fn planet_panel(left: f64,world: u64) needs { Gl } {
+    panel_heading(left,world_name(world),hue(world))
+    panel(left,60.0,90.0,hue(world))
+    label("ENEMIES VS MEADOW",left+74.0,71.0,1.0,0xb8c7de)
+    bonus_row(left,90.0,"DAMAGE",fire_bonus(world),0xffaa70)
+    bonus_row(left,118.0,"ARMOUR",armour_bonus(world),0x79caff)
+}
+priv fn health_display(group: [Actor],w: f64,h: f64,offset: f64) needs { Gl } {
+    Gl.reset()
+    Gl.translate(0.0,offset,0.0)
+    let left = 2.0*w-232.0
+    let p = group[0]
+    let tint: u32 = if p.hp <= 30 { 0xff6256 } else { supply_color(.Medical) }
+    let title = if p.fallen { "FALLEN" } else { "RIFLEMAN" }
+    planet_panel(left,p.world)
+    let planet_space = 138.0
+    Gl.translate(0.0,planet_space,0.0)
+    panel_heading(left,title,tint)
     Gl.translate(0.0,22.0,0.0)
     panel(left,38.0,151.0,tint)
     label("POINTS",hud_center(left,"POINTS"),57.0,2.0,0xffda6b)
@@ -101,7 +124,7 @@ priv fn health_display(group: [Actor],w: f64,h: f64) needs { Gl } {
     let count = visible_targets(group)
     if count == 0 { return }
     let color = enemy_color(p.world)
-    let spacing = clamp((2.0*h-281.0)/count.to_f64(),3.0,25.0)
+    let spacing = clamp((2.0*h-offset-planet_space-281.0)/count.to_f64(),3.0,25.0)
     panel(left,94.0,44.0+spacing*count.to_f64(),color)
     let name = if p.world >= 5 { species(p.world,group[group.len()-1].kind == .Machine) } else { enemy_title(p.world) }
     label(name,left+88.0,108.0,2.0,color)
@@ -115,9 +138,3 @@ priv fn health_display(group: [Actor],w: f64,h: f64) needs { Gl } {
         y += spacing
     }
 }
-
-
-
-
-
-
