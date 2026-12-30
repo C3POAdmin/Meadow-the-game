@@ -195,22 +195,48 @@ priv fn draw_trails(parts: [Block],world: u64,cx: f64,cy: f64,z: f64,w: f64,h: f
         let dx = parts[i+1].x-b.x
         let dy = parts[i+1].y-b.y
         let d = std.f64.hypot(dx,dy)
-        let u = dx*z/d
-        let v = dy*z/d
-        let length = d+14.0
-        let shift = if foundry(world) { (time*1.4).to_i64().to_f64()-time*1.4 } else { 0.0 }
+        let (ax,ay) = road_join(parts,i)
+        let (bx,by) = road_join(parts,i+1)
         let glow = if living_keep(world) { (211.0+44.0*std.f64.sin(time*3.0+i.to_f64())).to_u8() } else { 255u8 }
         Gl.color(255,glow,glow,255)
-        let left = 0.018+shift*0.025
-        Gl.uv(left+0.025,0.75)
-        Gl.point(x-u*14.0+v*45.0,y-v*14.0-u*45.0)
-        Gl.uv(left+0.206,0.75)
-        Gl.point(x+u*length+v*45.0,y+v*length-u*45.0)
-        Gl.uv(left+0.206,0.5625)
-        Gl.point(x+u*length-v*45.0,y+v*length+u*45.0)
-        Gl.uv(left+0.025,0.5625)
-        Gl.point(x-u*14.0-v*45.0,y-v*14.0+u*45.0)
+        let phase = time*1.4
+        let shift = if foundry(world) { phase-phase.to_i64().to_f64() } else { 0.0 }
+        // One slat per strip. Leave room for a full pitch of motion inside the atlas cell.
+        let count: u64 = if d > 55.0 { 7 } else { 5 }
+        for j in 0..count {
+            let t = j.to_f64()/count.to_f64()
+            let s = (j+1).to_f64()/count.to_f64()
+            let l = 0.048+((j%5).to_f64()-shift)*0.03125
+            Gl.uv(l,0.75)
+            Gl.point(x+z*(t*dx+45.0*(ax+t*(bx-ax))),y+z*(t*dy+45.0*(ay+t*(by-ay))))
+            Gl.uv(l+0.03125,0.75)
+            Gl.point(x+z*(s*dx+45.0*(ax+s*(bx-ax))),y+z*(s*dy+45.0*(ay+s*(by-ay))))
+            Gl.uv(l+0.03125,0.5625)
+            Gl.point(x+z*(s*dx-45.0*(ax+s*(bx-ax))),y+z*(s*dy-45.0*(ay+s*(by-ay))))
+            Gl.uv(l,0.5625)
+            Gl.point(x+z*(t*dx-45.0*(ax+t*(bx-ax))),y+z*(t*dy-45.0*(ay+t*(by-ay))))
+        }
     }
     Gl.end()
     Gl.disable(0x0de1)
+}
+
+// Shared offset at each vertex, projected to unit width on both adjoining segments.
+priv fn road_join(parts: [Block],i: u64) -> (f64,f64) {
+    let b = parts[i]
+    let first = i == 0 || parts[i-1].feature != .Road
+    let last = i+1 == parts.len() || parts[i+1].feature != .Road
+    if first && last { return (0.0,0.0) }
+    let a = if first { b } else { parts[i-1] }
+    let c = if last { b } else { parts[i+1] }
+    let d = std.f64.max(0.00001,std.f64.hypot(b.x-a.x,b.y-a.y))
+    let e = std.f64.max(0.00001,std.f64.hypot(c.x-b.x,c.y-b.y))
+    let u = (b.y-a.y)/d
+    let v = (a.x-b.x)/d
+    let w = (c.y-b.y)/e
+    let h = (b.x-c.x)/e
+    if first { return (w,h) }
+    if last { return (u,v) }
+    let k = std.f64.max(0.6,1.0+u*w+v*h)
+    ((u+w)/k,(v+h)/k)
 }

@@ -66,3 +66,20 @@ test "trail crossings keep planks dry with slower wading at either side" {
     assert footing(ground_at([ford],p)) < 1.0
     assert footing(.Road) > 1.0
 }
+
+test "trail joins keep both rails aligned through a diagonal bend and at endpoints" {
+    let a = Block { feature: .Road,x: 0.0,y: 0.0,rx: 40.0,ry: 40.0 }
+    let b = a
+    b.x = 50.0
+    let c = b
+    c.x = 100.0
+    c.y = 50.0
+    let path = [a,b,c]
+    let (x,y) = road_join(path,1)
+    assert std.f64.abs(y+1.0) < 0.00001
+    assert std.f64.abs((x-y)/std.f64.sqrt(2.0)-1.0) < 0.00001
+    let (u,v) = road_join(path,0)
+    assert u == 0.0 && v == -1.0
+    let (s,t) = road_join(path,2)
+    assert s > 0.7 && t < -0.7
+}
