@@ -67,11 +67,22 @@ priv fn collect(mut p: Actor,mut e: Actor) {
         if p.shield >= 100 { return }
         p.shield = std.num.min(100,p.shield+12+tier)
     }
+    p.picked_up = true
+    e.echo = e.drop
+    e.echo_age = 0.0
     e.drop = .Empty
 }
 
+priv fn echo_time() -> f64 { 0.48 }
+
 priv fn draw_supplies(group: [Actor]) needs { Gl } {
     for e in group {
+        if e.echo != .Empty {
+            let t = e.echo_age/echo_time()
+            let fade = (1.0-t)*(1.0-t)
+            disc(e.drop_x,e.drop_y,21.0+35.0*(1.0-fade),supply_color(e.echo),0.95*(1.0-t),6)
+            continue
+        }
         if e.drop == .Empty || e.drop_age < flight_time() { continue }
         let cycles = (e.drop_age-flight_time())/1.65
         let phase = cycles-cycles.to_u64().to_f64()

@@ -24,6 +24,20 @@ priv fn launch(p: Actor,id: u64,angle: f64) -> Shot {
     Shot { mode: firing_mode(p,id), power: if p.gear == 0 { 1 } else { gun(p.gear).power }, owner: id, beam: false, charge: 0.0, next_hit: 0.0, length: 0.0, blue: blue, x: p.x, y: p.y, z: z, vx: std.f64.cos(angle), vy: std.f64.sin(angle), flame: 0.0 }
 }
 
+priv fn track_beam(mut b: Shot,target: Actor,dt: f64) {
+    let dx = target.x-b.x
+    let dy = target.y-b.y
+    if dx*dx+dy*dy < 0.001 { return }
+    // Signed shortest turn, including when the target crosses due west.
+    let error = std.f64.atan2(b.vx*dy-b.vy*dx,b.vx*dx+b.vy*dy)
+    let phase = b.owner.to_f64()*2.4
+    let sway = 0.052*std.f64.sin(6.8*b.charge+phase)+0.011*std.f64.sin(13.1*b.charge-phase)
+    let turn = clamp((error+sway)*(1.0-std.f64.exp(-6.5*dt)),-2.4*dt,2.4*dt)
+    let angle = std.f64.atan2(b.vy,b.vx)+turn
+    b.vx = std.f64.cos(angle)
+    b.vy = std.f64.sin(angle)
+}
+
 priv fn advance(shots: [Shot], blocks: [Block], mut group: Vec<Actor>, dt: f64) -> Vec<Shot> {
     for i in 0..group.len() {
         group[i].recent = std.f64.max(0.0,group[i].recent-dt)
@@ -43,13 +57,14 @@ priv fn advance(shots: [Shot], blocks: [Block], mut group: Vec<Actor>, dt: f64) 
             if source.fallen || (source.kind != .Soldier && !sees(source,group[0],blocks)) { continue }
             b.x = source.x
             b.y = source.y
+            b.charge -= dt
+            if -b.charge >= beam_duration(source.world) { continue }
             if source.kind == .Soldier {
                 b.vx = std.f64.cos(source.angle)
                 b.vy = std.f64.sin(source.angle)
+            } else {
+                track_beam(mut b,group[0],dt)
             }
-            // Positive during warning, then counts down through the active window.
-            b.charge -= dt
-            if -b.charge >= beam_duration(source.world) { continue }
         }
         let distance: f64 = if b.beam { 490.0 } else { dt*speed }
         let dx = b.vx*distance

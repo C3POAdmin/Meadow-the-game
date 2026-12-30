@@ -1,0 +1,116 @@
+namespace meadow
+
+@derive(Copy) priv struct GunVoice {
+    priv owner: u64
+    priv id: u64
+    priv cursor: u64
+    priv gain: Stereo
+    priv ending: bool
+}
+
+// Slots match the armoury. Enemies use the same sounds for equivalent shots.
+priv fn shot_sound(b: Shot) -> u64 {
+    match b.mode {
+        .Single => if b.blue { 2 } else if b.power == 2 { 1 } else { 0 },
+        .Triple => 3, .Fan => 4, .Burst => 5, .Beam => 6
+    }
+}
+
+priv fn gun_gain(b: Shot,p: Actor) -> Stereo {
+    if b.owner == 0 { return Stereo { l: 0.8,r: 0.8 } }
+    stereo(b.x-p.x,b.y-p.y,440.0)
+}
+
+priv fn hear_shots(mut m: Mixer,shots: [Shot],first: u64,p: Actor) {
+    // A single trigger pull appends all its pellets together.
+    for i in first..shots.len() {
+        let b = shots[i]
+        if b.beam || (i > first && shots[i-1].owner == b.owner) { continue }
+        m.fire.push(GunVoice { owner: b.owner,id: shot_sound(b),cursor: 0,gain: gun_gain(b,p),ending: false })
+    }
+}
+
+priv fn hear_beams(mut m: Mixer,shots: [Shot],p: Actor) {
+    for i in 0..m.fire.len() {
+        if m.fire[i].id == 6 { m.fire[i].ending = true }
+    }
+    for b in shots {
+        if !b.beam || b.charge > 0.0 { continue }
+        let found = for i in 0..m.fire.len() {
+            if m.fire[i].id != 6 || m.fire[i].owner != b.owner { continue }
+            m.fire[i].ending = false
+            m.fire[i].gain = gun_gain(b,p)
+            break true
+        } else { false }
+        if !found {
+            m.fire.push(GunVoice { owner: b.owner,id: 6,cursor: 0,gain: gun_gain(b,p),ending: false })
+        }
+    }
+}
+
+priv fn mix_guns(mut m: Mixer) {
+    let i = m.fire.len()
+    while i > 0 {
+        i -= 1
+        let v = m.fire[i]
+        let length = m.guns[v.id].len()
+        let count = std.num.min(480,length-v.cursor)
+        for j in 0..count {
+            let fade = if v.ending { 1.0-j.to_f64()/480.0 } else { 1.0 }
+            let a = m.guns[v.id][v.cursor+j]*fade
+            m.samples[2*j] += a*v.gain.l
+            m.samples[2*j+1] += a*v.gain.r
+        }
+        if v.ending || v.cursor+count == length { let _ = m.fire.try_remove(i) }
+        else { m.fire[i].cursor += count }
+    }
+}
+
+// Bake once per round at the mixer's 24 kHz sample rate.
+priv fn gun_clip(id: u64) -> Vec<f64> {
+    let frames: u64 = if id == 6 { 64800 } else if id == 5 { 3840 } else { 14400 }
+    let out = Vec.filled<f64>(frames,0.0)
+    let bass = Band { a: 0.0,b: 0.0 }
+    let metal = Band { a: 0.0,b: 0.0 }
+    let rumble = 0.0
+    let phase = 0.0
+    for i in 0..frames {
+        let t = i.to_f64()/24000.0
+        let noise = (hash(i.to_u32(),501+id.to_u32())%65536).to_f64()/32768.0-1.0
+        rumble += 0.18*(noise-rumble)
+        let s = 0.0
+        if id <= 1 || id == 3 {
+            // Sharp report, low pressure wave and a scattering of short echoes.
+            let pitch = if id == 0 { 164.0 } else if id == 1 { 115.0 } else { 82.0 }
+            let rate = if id == 0 { 31.0 } else if id == 1 { 23.0 } else { 16.0 }
+            let crack = noise*std.f64.exp(-112.0*t)
+            let boom = resonate(mut bass,noise,pitch,0.982)
+            let snap = resonate(mut metal,noise,if id == 1 { 1240.0 } else { 2070.0 },0.94)
+            s = 0.64*crack+(0.088*boom+0.50*rumble+0.067*snap)*std.f64.exp(-rate*t)
+            if id == 3 { s += 0.15*std.f64.sin(6.2831853*(210.0*t+21.0*(1.0-std.f64.exp(-42.0*t))))*std.f64.exp(-18.0*t) }
+            if i >= 993 { s += out[i-993]*0.21 }
+            if i >= 1741 { s += out[i-1741]*0.13 }
+            if id == 1 && i >= 3840 { s += (noise+0.16*snap)*0.16*std.f64.exp(-130.0*(t-0.16)) }
+        } else if id == 6 {
+            let sweep = std.f64.exp(-46.0*t)
+            phase += 6.2831853*(157.0+750.0*sweep+7.0*std.f64.sin(33.0*t))/24000.0
+            let pulse = 0.82+0.18*std.f64.sin(112.0*t)
+            s = 0.18*(std.f64.sin(phase)+0.48*std.f64.sin(phase*2.0+1.8*std.f64.sin(phase*3.0)))*pulse
+            s += 0.13*rumble+0.3*noise*sweep
+        } else {
+            let pitch = if id == 2 { 1580.0 } else if id == 4 { 970.0 } else { 740.0 }
+            let sweep = std.f64.exp(-(if id == 5 { 62.0 } else { 23.0 })*t)
+            phase += 6.2831853*(121.0+pitch*sweep)/24000.0
+            s = 0.30*std.f64.sin(phase)+0.084*std.f64.sin(phase*2.01)
+            if id == 4 {
+                s = 0.36*rumble
+                for j in 0..5 { s += 0.116*std.f64.sin(phase*(0.72+0.14*j.to_f64())) }
+            }
+            if id == 5 { s += 0.46*noise+0.38*rumble }
+            s *= std.f64.exp(-(if id == 5 { 32.0 } else { 12.0 })*t)
+            s += 0.3*noise*std.f64.exp(-145.0*t)
+        }
+        out[i] = s*clamp(t*2200.0,0.0,1.0)*clamp((frames-i).to_f64()/240.0,0.0,1.0)
+    }
+    out
+}

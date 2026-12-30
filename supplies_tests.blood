@@ -106,3 +106,37 @@ test "token emblems fit the shared coin face" {
         assert token_edge(kind,0.0,0.7) > 0.0
     }
 }
+
+test "pickup flashes once and only after collection" {
+    let group: Vec<Actor> = [actor(.Soldier,0.0,0.0,0.0),actor(.Redcap,0.0,0.0,0.0)]
+    let rng = std.rand.seeded(17)
+    let shots: Vec<Shot> = []
+    group[1].fallen = true
+    group[1].tilt = 90.0
+    group[1].drop = .Medical
+    group[1].drop_age = 2.0
+    let blocks = fortress()
+    for i in 0..10 {
+        if i == 1 { group[0].hp = 80 }
+        move_group(mut group,blocks,mut rng,0.1,0.0,false,0.0,0.0,false,mut shots)
+        assert group[0].picked_up == (i == 1)
+        if i == 1 { assert group[1].echo == .Medical && group[1].drop == .Empty }
+    }
+    assert group[1].echo == .Empty
+}
+
+test "pickup tink is centred and independent of zoom" {
+    let near = mixer()
+    let far = mixer()
+    near.tink_pos = 0
+    far.tink_pos = 0
+    mix_block(mut near,16.0)
+    mix_block(mut far,1.0)
+    let peak = 0.0
+    for i in 0..480 {
+        assert near.samples[2*i] == near.samples[2*i+1]
+        assert near.samples[2*i] == far.samples[2*i]
+        peak = std.f64.max(peak,std.f64.abs(near.samples[2*i]))
+    }
+    assert peak > 0.05 && peak < 0.5
+}

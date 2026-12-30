@@ -161,6 +161,7 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>) -> bool
             recenter(mut map,world)
             wheel = 1.0
             audio.voices.clear()
+            audio.fire.clear()
         }
         if map.active && (wheel >= 0.0 || map.origin != map.destination) {
             let selected = map.destination
@@ -212,6 +213,7 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>) -> bool
             visited[world] = true
             shots.clear()
             audio.voices.clear()
+            audio.fire.clear()
             drag.moved = false
             drag.fire = false
             x = 0.0
@@ -231,18 +233,22 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>) -> bool
             waiting_for_motion = std.f64.hypot(mx-landing_x,my-landing_y) < 2.0
             if waiting_for_motion { drag.moved = false }
         }
-        if drag.active || wheel != 1.0 { drag.moved = false }
+        update_follow(mut drag,wheel)
         let ax = if drag.fire { drag.x.to_f64()-w } else { mx }
         let ay = if drag.fire { drag.y.to_f64()-h } else { my }
         let inside = !drag.active && ax >= -w && ax <= w && ay >= -h && ay <= h
         let old_x = group[0].x
         let old_y = group[0].y
+        let first_shot = shots.len()
         move_group(mut group,blocks,mut rng,dt,85.0/zoom,inside && drag.moved,x+ax/zoom,y+ay/zoom,inside && drag.fire,mut shots)
+        if group[0].picked_up { audio.tink_pos = 0 }
         drag.fire = false
         // Follow actual displacement so blocked movement never pushes the camera.
         x += group[0].x-old_x
         y += group[0].y-old_y
+        hear_shots(mut audio,shots,first_shot,group[0])
         shots = advance(shots,blocks,mut group,dt)
+        hear_beams(mut audio,shots,group[0])
         if group[0].fallen {
             let worlds: u64 = 0
             for seen in visited { if seen { worlds += 1 } }
@@ -263,6 +269,7 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>) -> bool
             pause = .Hidden
             spent = 0.0
             audio.voices.clear()
+            audio.fire.clear()
             if drag.active {
                 Win.release()
                 drag.active = false
@@ -281,6 +288,27 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>) -> bool
     }
     silence(output)
     false
+}
+
+priv fn update_follow(mut drag: Drag,wheel: f64) {
+    // Positive wheel values only change zoom. Zero recentres and negative resets.
+    if drag.active || wheel <= 0.0 { drag.moved = false }
+}
+
+test "zoom keeps following a stationary cursor without starting movement" {
+    let drag = Drag { active: false, fire: false, moved: true, x: 0, y: 0 }
+    for wheel in [1.22f64,1.0,0.82,1.0] {
+        update_follow(mut drag,wheel)
+        assert drag.moved
+    }
+    update_follow(mut drag,0.0)
+    assert !drag.moved
+    update_follow(mut drag,1.22)
+    assert !drag.moved
+    drag.active = true
+    drag.moved = true
+    update_follow(mut drag,0.82)
+    assert !drag.moved
 }
 
 test "zoom holds cursor point" {

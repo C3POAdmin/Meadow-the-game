@@ -1,0 +1,65 @@
+namespace meadow
+
+// Resonant bands shape a pulse train and breath into a falling open vowel.
+@derive(Copy) priv struct Band { priv a: f64, priv b: f64 }
+
+priv fn resonate(mut band: Band,input: f64,hz: f64,decay: f64) -> f64 {
+    let angle = hz*6.283185307/24000.0
+    let next = input+2.0*decay*std.f64.cos(angle)*band.a-decay*decay*band.b
+    band.b = band.a
+    band.a = next
+    next*std.f64.sin(angle)
+}
+
+priv fn defeat_sound(kind: Kind) -> Vec<f64> {
+    let robot = kind == .Machine
+    let alien = kind == .Beast
+    let frames: u64 = if alien { 20160 } else if robot { 17280 } else { 13440 }
+    let clip = Vec.filled<f64>(frames,0.0)
+    let low = Band { a: 0.0,b: 0.0 }
+    let mid = Band { a: 0.0,b: 0.0 }
+    let high = Band { a: 0.0,b: 0.0 }
+    let phase = 0.0
+    let sub = 0.0
+    let jitter = 0.0
+    let held = 0.0
+    let peak = 0.01
+    for i in 0..frames {
+        let t = i.to_f64()/24000.0
+        let u = i.to_f64()/frames.to_f64()
+        let noise = (hash(i.to_u32(),347)%65536).to_f64()/32768.0-1.0
+        let pitch = 69.0+82.0*std.f64.exp(-5.5*t)+24.0*std.f64.sin(18.0*t)*std.f64.exp(-9.0*t)
+        if robot { pitch = 56.0+83.0*(1.0-u)+6.0*std.f64.sin(47.0*t) }
+        if alien { pitch = 45.0+100.0*std.f64.exp(-8.0*t)+19.0*std.f64.sin(44.0*t)*std.f64.exp(-3.0*t) }
+        phase += pitch*(1.0+jitter)/24000.0
+        if phase >= 1.0 {
+            phase -= 1.0
+            jitter = noise*(if robot { 0.015 } else { 0.055+0.08*u })
+        }
+        sub += pitch*3.141592654/24000.0
+        let pulse = 2.0*std.f64.sin(phase*6.283185307)*std.f64.exp(-phase*6.0)-std.f64.exp(-phase*45.0)
+        let excitation = pulse+noise*(0.042+u*u*0.23)
+        let throat = if alien { 360.0+170.0*std.f64.sin(27.0*t) } else { 760.0-310.0*u }
+        let mouth = if alien { 800.0+600.0*std.f64.sin(13.0*t) } else { 1190.0-290.0*u }
+        let a = resonate(mut low,excitation,throat,0.985)
+        let b = resonate(mut mid,excitation,mouth,0.978)
+        let c = resonate(mut high,excitation,2510.0-250.0*u,0.965)
+        let s = 0.52*a+0.34*b+0.12*c+0.42*std.f64.sin(2.0*sub)
+        if robot {
+            // Overdriven speaker cone with intermittent static and a dying motor.
+            let crackle = std.f64.max(0.0,std.f64.sin(111.0*t+2.0*std.f64.sin(52.0*t)))
+            if i%5 == 0 { held = clamp(s*1.6,-1.0,1.0) }
+            s = held*(0.75+0.25*std.f64.sin(370.0*t))+noise*crackle*0.41+0.57*std.f64.sin(sub)
+        } else if alien {
+            // A second throat bends upwards as the bass call collapses.
+            let trill = std.f64.sin(6.283185307*(285.0*t+480.0*t*t)+3.0*std.f64.sin(78.0*t))
+            s = s*0.54+0.77*std.f64.sin(sub+1.8*std.f64.sin(33.0*t))+0.42*trill*(0.5+0.5*std.f64.sin(57.0*t))
+            if i >= 3360 { s += 0.35*clip[i-3360] }
+        }
+        let env = clamp(t*60.0,0.0,1.0)*(1.0-u*u)*(1.0-0.58*u)
+        clip[i] = s*env
+        peak = std.f64.max(peak,std.f64.abs(clip[i]))
+    }
+    for i in 0..frames { clip[i] *= 0.58/peak }
+    clip
+}

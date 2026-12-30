@@ -103,3 +103,29 @@ priv fn contrast_squared(a: u32,b: u32) -> i32 {
 }
 
 
+
+test "barrage enemy beam turns gradually after both actors move and sways past aim" {
+    let blocks: Vec<Block> = []
+    let group: Vec<Actor> = [actor(.Soldier,250.0,0.0,0.0),actor(.Machine,0.0,0.0,0.0)]
+    group[1].world = 20
+    let shots: Vec<Shot> = []
+    volley(group[1],1,mut shots)
+    group[0].y = 90.0
+    group[1].y = -40.0
+    shots = advance(shots,blocks,mut group,0.02)
+    assert shots[0].y == -40.0 && shots[0].vy > 0.0 && shots[0].vy < 0.1
+    for _ in 0..40 { shots = advance(shots,blocks,mut group,0.02) }
+    assert shots[0].vy > 0.35
+    group[1].y = 90.0
+    let above = false
+    let below = false
+    for i in 0..90 {
+        shots = advance(shots,blocks,mut group,0.02)
+        if i > 32 {
+            assert std.f64.abs(shots[0].vy) < 0.08
+            if shots[0].vy > 0.012 { above = true }
+            if shots[0].vy < -0.012 { below = true }
+        }
+    }
+    assert above && below
+}

@@ -78,7 +78,24 @@ priv struct Voice {
     priv target: Stereo
 }
 
+// A bright glass strike with a quick upward pitch sweep and a short tail.
+priv fn pickup_tink() -> Vec<f64> {
+    let clip = Vec.filled<f64>(6720,0.0)
+    for i in 0..clip.len() {
+        let t = i.to_f64()/24000.0
+        let phase = 6.283185307*(1760.0*t-6.0*(1.0-std.f64.exp(-100.0*t)))
+        let body = 0.16*std.f64.sin(phase)*std.f64.exp(-19.0*t)
+        let glint = 0.055*std.f64.sin(2.07*phase)*std.f64.exp(-38.0*t)
+        clip[i] = (body+glint)*clamp(t*650.0,0.0,1.0)*clamp((0.28-t)*80.0,0.0,1.0)
+    }
+    clip
+}
+
 priv struct Mixer {
+    priv guns: Vec<Vec<f64>>
+    priv fire: Vec<GunVoice>
+    priv tink: Vec<f64>
+    priv tink_pos: u64
     priv splash: Vec<f64>
     priv clips: Vec<Vec<f64>>
     priv voices: Vec<Voice>
@@ -94,7 +111,13 @@ priv fn mixer() -> Mixer {
     let clips = grass_steps()
     for i in 2..8 { clips.push(effect_clip(i)) }
     clips.push(dinghy_wake())
-    Mixer { splash: oar_splash(), clips: move clips, voices: [], clock: 0, breeze: 0.0, gust: 0.0, hiss: 0.0, samples: Vec.filled<f64>(960,0.0), pcm: Vec.filled<i16>(960,0) }
+    clips.push(defeat_sound(.Redcap))
+    clips.push(defeat_sound(.Machine))
+    clips.push(defeat_sound(.Beast))
+    let tink = pickup_tink()
+    let guns: Vec<Vec<f64>> = []
+    for id in 0..7 { guns.push(gun_clip(id)) }
+    Mixer { guns: move guns, fire: [], tink_pos: tink.len(), tink: move tink, splash: oar_splash(), clips: move clips, voices: [], clock: 0, breeze: 0.0, gust: 0.0, hiss: 0.0, samples: Vec.filled<f64>(960,0.0), pcm: Vec.filled<i16>(960,0) }
 }
 
 // Fade ground sounds from halfway to the nearest screen edge through
@@ -117,6 +140,19 @@ priv fn locate(mut m: Mixer,group: [Actor],birds: [Flight],x: f64,y: f64,w: f64,
     for i in 0..group.len() {
         let p = group[i]
         let v = m.voices[i].clone()
+        if p.fallen && enemy(p.kind) {
+            if p.tilt == 0.0 && v.clip < 11 {
+                v.clip = if p.kind == .Redcap { 11 } else if p.kind == .Machine { 12 } else { 13 }
+                v.cursor = 0
+                v.gain = silent
+            }
+            if v.clip < 11 { v.cursor = m.clips[v.clip].len() }
+            let pan = stereo(p.x-x,p.y-y,420.0)
+            let gain = viewport_gain(p.x-x,p.y-y,w,h,zoom)
+            v.target = Stereo { l: pan.l*gain,r: pan.r*gain }
+            m.voices[i] = v
+            continue
+        }
         let step = ((gait(p)+1.570796327)/3.141592654).to_u64()
         let boating = afloat(p)
         let moving = p.stride > v.stride && !p.fallen
@@ -203,6 +239,15 @@ priv fn mix_block(mut m: Mixer,zoom: f64) {
         v.gain = v.target
         m.voices[i] = v
     }
+    mix_guns(mut m)
+    // Pickup feedback bypasses the distance and altitude gains.
+    let count = std.num.min(480,m.tink.len()-m.tink_pos)
+    for j in 0..count {
+        let sample = m.tink[m.tink_pos+j]
+        m.samples[2*j] += sample
+        m.samples[2*j+1] += sample
+    }
+    m.tink_pos += count
     for j in 0..960 {
         let a = m.samples[j]
         m.pcm[j] = (31000.0*a/(1.0+std.f64.abs(a))).to_i16()

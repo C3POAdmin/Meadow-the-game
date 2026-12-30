@@ -72,6 +72,9 @@ priv struct Actor {
     priv drop_x: f64
     priv drop_y: f64
     priv drop_age: f64
+    priv picked_up: bool
+    priv echo_age: f64
+    priv echo: Supply
     priv drop: Supply
     priv kills: u64
     priv points: u64
@@ -96,7 +99,7 @@ priv struct Actor {
 
 priv fn actor(kind: Kind, x: f64, y: f64, angle: f64) -> Actor {
     let height: f64 = if kind == .Machine { 54.0 } else { 18.0 }
-    Actor { cash: 0, gear: 0, shield: 0, drop: .Empty, drop_x: x, drop_y: y, drop_age: 0.0, kills: 0, points: 0, hp: capacity(kind), recent: 0.0, world: 0, kind: kind, x: x, y: y, angle: angle, height: height, embarked: 0.0, stride: 0.0, recoil: 0.0, flash: 0.0, remaining: 0, interval: 0.0, cooldown: 0.0, fallen: false, tilt: 0.0 }
+    Actor { picked_up: false, echo: .Empty, echo_age: 0.0, cash: 0, gear: 0, shield: 0, drop: .Empty, drop_x: x, drop_y: y, drop_age: 0.0, kills: 0, points: 0, hp: capacity(kind), recent: 0.0, world: 0, kind: kind, x: x, y: y, angle: angle, height: height, embarked: 0.0, stride: 0.0, recoil: 0.0, flash: 0.0, remaining: 0, interval: 0.0, cooldown: 0.0, fallen: false, tilt: 0.0 }
 }
 
 // Return first contact along a segment with a circular footprint.
@@ -171,6 +174,7 @@ priv fn separate(mut p: Actor, group: [Actor], id: u64, other: u64, blocks: [Blo
 }
 
 priv fn move_group(mut group: Vec<Actor>, blocks: [Block], mut rng: std.rand.Rng, dt: f64, stop_distance: f64, follow: bool, tx: f64, ty: f64, fire: bool, mut shots: Vec<Shot>) {
+    group[0].picked_up = false
     for i in 0..group.len() {
         let p = group[i].clone()
         if p.fallen {
@@ -180,7 +184,10 @@ priv fn move_group(mut group: Vec<Actor>, blocks: [Block], mut rng: std.rand.Rng
                 if p.drop != .Empty { place_supply(mut p,blocks,group[0].x) }
             }
             p.tilt = std.f64.min(90.0,p.tilt+dt*300.0)
-            if p.drop != .Empty {
+            if p.echo != .Empty {
+                p.echo_age += dt
+                if p.echo_age >= echo_time() { p.echo = .Empty }
+            } else if p.drop != .Empty {
                 p.drop_age += dt
                 collect(mut group[0],mut p)
             }
