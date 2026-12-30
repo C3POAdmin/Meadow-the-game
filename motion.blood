@@ -66,6 +66,8 @@ priv fn enemy(kind: Kind) -> bool {
 }
 
 priv struct Actor {
+    priv cash: u64
+    priv gear: u64
     priv shield: u64
     priv drop_x: f64
     priv drop_y: f64
@@ -94,7 +96,7 @@ priv struct Actor {
 
 priv fn actor(kind: Kind, x: f64, y: f64, angle: f64) -> Actor {
     let height: f64 = if kind == .Machine { 54.0 } else { 18.0 }
-    Actor { shield: 0, drop: .Empty, drop_x: x, drop_y: y, drop_age: 0.0, kills: 0, points: 0, hp: capacity(kind), recent: 0.0, world: 0, kind: kind, x: x, y: y, angle: angle, height: height, embarked: 0.0, stride: 0.0, recoil: 0.0, flash: 0.0, remaining: 0, interval: 0.0, cooldown: 0.0, fallen: false, tilt: 0.0 }
+    Actor { cash: 0, gear: 0, shield: 0, drop: .Empty, drop_x: x, drop_y: y, drop_age: 0.0, kills: 0, points: 0, hp: capacity(kind), recent: 0.0, world: 0, kind: kind, x: x, y: y, angle: angle, height: height, embarked: 0.0, stride: 0.0, recoil: 0.0, flash: 0.0, remaining: 0, interval: 0.0, cooldown: 0.0, fallen: false, tilt: 0.0 }
 }
 
 // Return first contact along a segment with a circular footprint.
@@ -191,16 +193,15 @@ priv fn move_group(mut group: Vec<Actor>, blocks: [Block], mut rng: std.rand.Rng
         let travel = 11.0*dt
         if p.kind == .Soldier {
             travel = 0.0
+            p.cooldown -= dt
             if fire || follow {
                 let d = std.f64.hypot(tx-p.x,ty-p.y)
                 if d > 0.01 { p.angle = std.f64.atan2(ty-p.y,tx-p.x) }
-                if fire {
-                    shots.push(launch(p,i,p.angle))
-                    p.recoil = 0.12
-                } else {
+                if !fire {
                     travel = clamp(d-stop_distance,0.0,65.0*dt)
                 }
             }
+            if fire || p.remaining > 0 { fire_ready(mut p,i,dt,mut rng,mut shots) }
         } else if enemy(p.kind) {
             if attacking { p.angle = std.f64.atan2(group[0].y-p.y,group[0].x-p.x) }
             travel = (if attacking { pursuit(p) } else { 29.0 })*dt

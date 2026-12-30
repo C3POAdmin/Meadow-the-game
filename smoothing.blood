@@ -2,13 +2,16 @@ namespace meadow
 
 // Transparent scratch texture. Use wider cells on the inner worlds for sea creatures.
 priv fn atlas() needs { Gl } {
+    mint_token(.Cash)
+    mint_token(.Medical)
+    mint_token(.Shield)
     Gl.bind(0x0de1,2)
     Gl.param(0x0de1,0x2801,0x2601)
     Gl.param(0x0de1,0x2800,0x2601)
     let blank = Vec.filled<u8>(2048*1024*4,0)
     bird_cells(mut blank)
     ship_cell(mut blank)
-    supply_cells(mut blank)
+    compass_cell(mut blank)
     Gl.upload(0x0de1,0,0x1908,2048,1024,0,0x1908,0x1401,blank)
     Gl.bind(0x0de1,1)
 }
@@ -97,6 +100,10 @@ priv fn composite(group: [Actor],w: f64,h: f64,x: f64,y: f64,zoom: f64,samples: 
 // Bake static scenery at twice world resolution in four tiles. The transparent
 // border keeps texture seams out of the visible area at all playable scales.
 priv fn bake_castle(blocks: [Block],world: u64) -> bool needs { Gl } {
+    bake_scenery(blocks,world,3) && bake_scenery(blocks,world,8)
+}
+
+priv fn bake_scenery(blocks: [Block],world: u64,texture: u32) -> bool needs { Gl } {
     let alpha: i32 = 0
     Gl.integer(0x0d55,mut alpha)
     if alpha == 0 { return false }
@@ -105,7 +112,7 @@ priv fn bake_castle(blocks: [Block],world: u64) -> bool needs { Gl } {
     Gl.reset()
     Gl.ortho(0.0,1024.0,768.0,0.0,-1.0,1.0)
     Gl.matrix(0x1700)
-    Gl.bind(0x0de1,3)
+    Gl.bind(0x0de1,texture)
     Gl.param(0x0de1,0x2801,0x2601)
     Gl.param(0x0de1,0x2800,0x2601)
     let blank = Vec.filled<u8>(2048*2048*4,0)
@@ -117,7 +124,7 @@ priv fn bake_castle(blocks: [Block],world: u64) -> bool needs { Gl } {
         Gl.reset()
         Gl.translate(1024.0-left.to_f64(),bottom.to_f64(),0.0)
         Gl.scale(2.0,2.0,1.0)
-        citadel(blocks,world)
+        if texture == 3 { citadel(blocks[0..blocks.len()-1],world) } else { storefront(world) }
         Gl.copy(0x0de1,0,left.to_i32(),bottom.to_i32(),0,0,1024,768)
     }
     Gl.reset()
@@ -133,14 +140,14 @@ priv fn bake_castle(blocks: [Block],world: u64) -> bool needs { Gl } {
         let v: f64 = if level == 1 { 0.75 } else { height.to_f64()/512.0 }
         patch(0.0,768.0-height.to_f64(),size.to_f64(),height.to_f64(),0.0,0.0,u,v)
         Gl.end()
-        Gl.bind(0x0de1,3)
+        Gl.bind(0x0de1,texture)
         Gl.upload(0x0de1,level.to_i32(),0x1908,size,size,0,0x1908,0x1401,blank)
         Gl.copy(0x0de1,level.to_i32(),0,0,0,0,size,height)
         Gl.bind(0x0de1,2)
         Gl.copy(0x0de1,0,0,0,0,0,size,height)
         size /= 2
     }
-    Gl.bind(0x0de1,3)
+    Gl.bind(0x0de1,texture)
     Gl.param(0x0de1,0x2801,0x2703)
     Gl.disable(0x0de1)
     Gl.enable(0x0be2)
@@ -152,14 +159,14 @@ priv fn castle_uv(edge: f64,center: f64,zoom: f64) -> f64 {
     (edge-center)/(1024.0*zoom)
 }
 
-priv fn filtered_castle(cx: f64,cy: f64,zoom: f64) needs { Gl } {
+priv fn filtered_scenery(cx: f64,cy: f64,zoom: f64,texture: u32) needs { Gl } {
     let left = (cx-512.0*zoom).to_i64().to_f64()
     let bottom = (cy+384.0*zoom).to_i64().to_f64()
     let width = (1024.0*zoom).to_i64().to_f64()
     let height = (768.0*zoom).to_i64().to_f64()
     let u = 0.5+castle_uv(left,cx,zoom)
     let v = 0.375-castle_uv(bottom,cy,zoom)
-    Gl.bind(0x0de1,3)
+    Gl.bind(0x0de1,texture)
     Gl.enable(0x0de1)
     Gl.blend(1,0x0303)
     Gl.color(255,255,255,255)

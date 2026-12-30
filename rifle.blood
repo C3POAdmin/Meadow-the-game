@@ -2,6 +2,8 @@ namespace meadow
 
 
 priv struct Shot {
+    priv mode: Weapon
+    priv power: u64
     priv owner: u64
     priv beam: bool
     priv next_hit: f64
@@ -17,9 +19,9 @@ priv struct Shot {
 }
 
 priv fn launch(p: Actor,id: u64,angle: f64) -> Shot {
-    let blue = p.kind == .Machine || p.kind == .Beast
+    let blue = p.gear >= 2 || p.kind == .Machine || p.kind == .Beast
     let z = if blue { p.height*0.25 } else { p.height*0.65 }
-    Shot { owner: id, beam: false, charge: 0.0, next_hit: 0.0, length: 0.0, blue: blue, x: p.x, y: p.y, z: z, vx: std.f64.cos(angle), vy: std.f64.sin(angle), flame: 0.0 }
+    Shot { mode: firing_mode(p,id), power: if p.gear == 0 { 1 } else { gun(p.gear).power }, owner: id, beam: false, charge: 0.0, next_hit: 0.0, length: 0.0, blue: blue, x: p.x, y: p.y, z: z, vx: std.f64.cos(angle), vy: std.f64.sin(angle), flame: 0.0 }
 }
 
 priv fn advance(shots: [Shot], blocks: [Block], mut group: Vec<Actor>, dt: f64) -> Vec<Shot> {
@@ -34,13 +36,17 @@ priv fn advance(shots: [Shot], blocks: [Block], mut group: Vec<Actor>, dt: f64) 
             if b.flame > 0.0 { active.push(b) }
             continue
         }
-        let speed: f64 = if b.blue { 190.0 } else { 760.0 }
+        let speed: f64 = if b.owner == 0 { 760.0 } else if b.blue { 190.0 } else { 760.0 }
         let radius: f64 = if b.blue { 4.0 } else { 0.0 }
         if b.beam {
             let source = group[b.owner]
-            if source.fallen || !sees(source,group[0],blocks) { continue }
+            if source.fallen || (source.kind != .Soldier && !sees(source,group[0],blocks)) { continue }
             b.x = source.x
             b.y = source.y
+            if source.kind == .Soldier {
+                b.vx = std.f64.cos(source.angle)
+                b.vy = std.f64.sin(source.angle)
+            }
             // Positive during warning, then counts down through the active window.
             b.charge -= dt
             if -b.charge >= beam_duration(source.world) { continue }
@@ -74,7 +80,7 @@ priv fn advance(shots: [Shot], blocks: [Block], mut group: Vec<Actor>, dt: f64) 
             if !b.beam { b.flame = 0.32 }
             if victim < group.len() {
                 let q = group[victim].clone()
-                damage(mut q)
+                strike(mut q,b.power)
                 if q.fallen && enemy(q.kind) && b.owner == 0 && group[0].kind == .Soldier {
                     group[0].kills += 1
                     group[0].points += reward(q.world)

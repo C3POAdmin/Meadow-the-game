@@ -1,6 +1,6 @@
 namespace meadow
 
-@derive(Copy, Eq) priv enum Feature { Classic, Curtain, Turret, Spur, Store, Core }
+@derive(Copy, Eq) priv enum Feature { Classic, Curtain, Turret, Spur, Store, Core, Shop }
 
 priv fn living_keep(id: u64) -> bool {
     id == 4 || id == 6 || id == 8 || id == 11 || id == 14 || id == 16 || id == 19 || id == 22

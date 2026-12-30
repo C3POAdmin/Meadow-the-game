@@ -15,6 +15,7 @@ pub fn main() -> u8 {
         let window = open()
         if window == 0 { return 1 }
         orbit_textures()
+        pause_labels()
         let full = true
         startup(window,mut full)
     }
@@ -45,7 +46,12 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>) -> bool
     let saved = empty_worlds()
     let birds: Vec<Flight> = []
     let wind = std.rand.seeded(last.to_u64())
-    let blocks = fortress()
+    let seed = last.to_u64()
+    let blocks = district(0,seed)
+    let shopping = false
+    let on_porch = false
+    let spent: f64 = 0.0
+    let demo_time: f64 = 0.0
     let cached = bake_castle(blocks,0)
     let rng = std.rand.seeded(last.to_u64())
     let group = populate(blocks,mut rng)
@@ -66,7 +72,12 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>) -> bool
     let w: f64 = 700.0
     let h: f64 = 500.0
     let previous_full = full
-    while poll(window,shown,mut full, mut drag, freq, mut last, mut dt, mut wheel, mut dx, mut dy, mut mx, mut my, mut w, mut h) {
+    let frame_start = last
+    let pause: PauseMode = .Playing
+    let was_paused = false
+    while poll(window,shown,mut pause,mut full, mut drag, freq, mut last, mut dt, mut wheel, mut dx, mut dy, mut mx, mut my, mut w, mut h) {
+        let frame_ticks = last-frame_start
+        frame_start = last
         if previous_full != full {
             previous_full = full
             waiting_for_motion = true
@@ -81,6 +92,30 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>) -> bool
             landing_y = my
             started = last
         }
+        if pause == .Paused || was_paused {
+            started += frame_ticks
+            if map.origin != map.destination { departure += frame_ticks }
+            drag.moved = false
+            drag.fire = false
+            if pause == .Paused {
+                if !was_paused && output.device != 0 { let _ = Wave.pause(output.device) }
+                was_paused = true
+                if map.active { star_chart(map,w,h,full) }
+                else { draw(w,h,x,y,zoom,blocks,group,shots,time,birds,cached,full) }
+                dim_scene(w,h)
+                let _ = present(full,w,h,mx,my,pause)
+                continue
+            }
+            if output.device != 0 { let _ = Wave.resume(output.device) }
+            was_paused = false
+            waiting_for_motion = true
+            landing_x = mx
+            landing_y = my
+            wheel = 1.0
+            dx = 0.0
+            dy = 0.0
+            dt = 0.0
+        }
         if rank != 0 {
             if shown >= 0 && drag.fire {
                 let action = result_action(drag.x.to_f64()-w,drag.y.to_f64()-h,results_scale(w,h))
@@ -93,11 +128,33 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>) -> bool
             drag.moved = false
             draw(w,h,x,y,zoom,blocks,group,shots,time,birds,cached,full)
             results(board,rank,persisted,w,h,mx,my)
-            let presented = present(full,w,h,mx,my)
+            let presented = present(full,w,h,mx,my,pause)
             if shown < 0 && presented != 0 {
                 shown = Win.ticks().to_i64()
                 park_cursor(window,w,h+caption_height(full).to_f64())
             }
+            continue
+        }
+        if shopping {
+            started += frame_ticks
+            demo_time += dt
+            spent = std.f64.max(0.0,spent-dt)
+            let scale = results_scale(w,h)
+            if drag.fire {
+                let choice = shop_hit((drag.x.to_f64()-w)/scale,(drag.y.to_f64()-h)/scale)
+                if choice == 7 {
+                    shopping = false
+                    pause = .Playing
+                    waiting_for_motion = true
+                    landing_x = mx
+                    landing_y = my
+                } else if buy(mut group[0],choice) { spent = 0.85 }
+            }
+            drag.fire = false
+            drag.moved = false
+            draw(w,h,x,y,zoom,blocks,group,shots,time,birds,cached,full)
+            shop_menu(group[0],w,h,mx/scale,my/scale,spent,demo_time)
+            let _ = present(full,w,h,mx,my,pause)
             continue
         }
         if !map.active && wheel > 0.0 && wheel < 1.0 && zoom*wheel <= min_zoom() {
@@ -113,7 +170,7 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>) -> bool
                 let elapsed = (last-departure).to_f64()/freq.to_f64()
                 if !arrived(mut map,elapsed) {
                     star_chart(map,w,h,full)
-                    let _ = present(full,w,h,mx,my)
+                    let _ = present(full,w,h,mx,my,pause)
                     continue
                 }
             } else {
@@ -124,13 +181,14 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>) -> bool
                 if selected != world {
                     if depart(mut map,selected) { departure = last }
                     star_chart(map,w,h,full)
-                    let _ = present(full,w,h,mx,my)
+                    let _ = present(full,w,h,mx,my,pause)
                     continue
                 }
             }
             map.active = false
             if selected != world {
-                blocks = stronghold(selected)
+                blocks = district(selected,seed)
+                on_porch = false
                 travel_to(mut group,mut saved,selected,blocks,mut rng)
                 world = selected
                 visited[world] = true
@@ -189,6 +247,7 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>) -> bool
             let worlds: u64 = 0
             for seen in visited { if seen { worlds += 1 } }
             let row = ResultRow { points: group[0].points,kills: group[0].kills,worlds: worlds,seconds: ((last-started)/freq).to_u64() }
+            pause = .Hidden
             rank = insert_score(mut board,row)
             persisted = save_scores(board)
             group[0].tilt = 90.0
@@ -198,6 +257,19 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>) -> bool
             }
             continue
         }
+        let entered = porch(blocks[blocks.len()-1],group[0].x,group[0].y)
+        if entered && !on_porch {
+            shopping = true
+            pause = .Hidden
+            spent = 0.0
+            audio.voices.clear()
+            if drag.active {
+                Win.release()
+                drag.active = false
+            }
+        }
+        on_porch = entered
+        if shopping { continue }
         let sky_w = w/min_zoom()
         let sky_h = h/min_zoom()
         if birds.len() == 0 { birds = flights(sky_w,sky_h) }
@@ -205,7 +277,7 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>) -> bool
         locate(mut audio,group,birds,x,y,w,h,zoom)
         playback(mut output,mut audio,zoom)
         draw(w,h,x,y,zoom,blocks,group,shots,time,birds,cached,full)
-        let _ = present(full,w,h,mx,my)
+        let _ = present(full,w,h,mx,my,pause)
     }
     silence(output)
     false

@@ -129,3 +129,24 @@ test "recorded grass boots have four distinct impacts" {
     }
 }
 
+
+test "compass tracks living enemies within the sound viewport" {
+    let e = actor(.Redcap,115.0,0.0,0.0)
+    assert heard_enemy(e,0.0,0.0,100.0,80.0,1.0)
+    assert !heard_enemy(e,0.0,0.0,100.0,80.0,2.0)
+    assert heard_enemy(e,115.0,0.0,100.0,80.0,2.0)
+    e.fallen = true
+    assert !heard_enemy(e,115.0,0.0,100.0,80.0,1.0)
+    assert !heard_enemy(actor(.Walker,5.0,0.0,0.0),0.0,0.0,100.0,80.0,1.0)
+}
+
+test "compass expands smoothly across the zoom range" {
+    assert compass_radius(1.0) == 72.0
+    let previous = compass_radius(min_zoom())
+    for z in [0.5f64,1.0,1.22,2.0,4.0,8.0,16.0] {
+        assert compass_radius(z) > previous
+        previous = compass_radius(z)
+    }
+    assert compass_radius(4.0) == 288.0
+    assert previous == 1152.0
+}

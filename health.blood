@@ -5,8 +5,12 @@ priv fn capacity(kind: Kind) -> u64 {
 }
 
 priv fn damage(mut p: Actor) {
+    strike(mut p,1)
+}
+
+priv fn strike(mut p: Actor,power: u64) {
     if p.fallen { return }
-    let loss: u64 = 1
+    let loss = power
     if p.kind == .Soldier {
         let tier = depth(p.world)
         // At full charge the shield deflects up to 60 percent of a hit.
@@ -63,10 +67,14 @@ priv fn hud_center(left: f64,name: str) -> f64 {
     left+16.0+name.len().to_f64()*7.0-3.0
 }
 
+priv fn hud_value(left: f64,text: str) -> f64 {
+    hud_center(left+100.0,text)
+}
+
 priv fn status_row(left: f64,y: f64,name: str,value: u64,tint: u32) needs { Gl } {
     label(name,hud_center(left,name),y,2.0,tint)
     let percent = "${value}%"
-    label(percent,left+198.0-7.0*percent.len().to_f64(),y,2.0,tint)
+    label(percent,hud_value(left,percent),y,2.0,tint)
     meter(value.to_f64()/100.0,left+16.0,y+29.0,182.0,13.0,tint)
 }
 priv fn panel(left: f64,top: f64,height: f64,color: u32) needs { Gl } {
@@ -92,15 +100,14 @@ priv fn bonus_text(value: u64) -> str { "+${value}%" }
 priv fn bonus_row(left: f64,y: f64,name: str,value: u64,color: u32) needs { Gl } {
     let text = bonus_text(value)
     label(name,hud_center(left,name),y,2.0,color)
-    label(text,left+198.0-7.0*text.len().to_f64(),y,2.0,color)
+    label(text,hud_value(left,text),y,2.0,color)
 }
 
 priv fn planet_panel(left: f64,world: u64) needs { Gl } {
     panel_heading(left,world_name(world),hue(world))
-    panel(left,60.0,90.0,hue(world))
-    label("ENEMIES VS MEADOW",left+74.0,71.0,1.0,0xb8c7de)
-    bonus_row(left,90.0,"DAMAGE",fire_bonus(world),0xffaa70)
-    bonus_row(left,118.0,"ARMOUR",armour_bonus(world),0x79caff)
+    panel(left,60.0,74.0,hue(world))
+    bonus_row(left,74.0,"DAMAGE",fire_bonus(world),0xffaa70)
+    bonus_row(left,102.0,"ARMOUR",armour_bonus(world),0x79caff)
 }
 priv fn health_display(group: [Actor],w: f64,h: f64,offset: f64) needs { Gl } {
     Gl.reset()
@@ -110,30 +117,35 @@ priv fn health_display(group: [Actor],w: f64,h: f64,offset: f64) needs { Gl } {
     let tint: u32 = if p.hp <= 30 { 0xff6256 } else { supply_color(.Medical) }
     let title = if p.fallen { "FALLEN" } else { "RIFLEMAN" }
     planet_panel(left,p.world)
-    let planet_space = 138.0
+    let planet_space = 122.0
     Gl.translate(0.0,planet_space,0.0)
     panel_heading(left,title,tint)
     Gl.translate(0.0,22.0,0.0)
-    panel(left,38.0,151.0,tint)
+    panel(left,38.0,198.0,tint)
     label("POINTS",hud_center(left,"POINTS"),57.0,2.0,0xffda6b)
     let score = "${p.points}"
-    label(score,left+197.0-7.0*score.len().to_f64(),57.0,2.0,0xffda6b)
+    label(score,hud_value(left,score),57.0,2.0,0xffda6b)
     status_row(left,83.0,"HEALTH",p.hp,supply_color(.Medical))
     status_row(left,135.0,"SHIELDS",p.shield,supply_color(.Shield))
-    Gl.translate(0.0,103.0,0.0)
+    label("CASH",hud_center(left,"CASH"),187.0,2.0,supply_color(.Cash))
+    let cash = "${p.cash}"
+    label(cash,hud_value(left,cash),187.0,2.0,supply_color(.Cash))
+    let equipped = gun(p.gear).name
+    label(equipped,hud_center(left,equipped),211.0,2.0,0xc8d9eb)
+    Gl.translate(0.0,150.0,0.0)
     let count = visible_targets(group)
     if count == 0 { return }
     let color = enemy_color(p.world)
-    let spacing = clamp((2.0*h-offset-planet_space-281.0)/count.to_f64(),3.0,25.0)
+    let spacing = clamp((2.0*h-offset-planet_space-328.0)/count.to_f64(),3.0,25.0)
     panel(left,94.0,44.0+spacing*count.to_f64(),color)
     let name = if p.world >= 5 { species(p.world,group[group.len()-1].kind == .Machine) } else { enemy_title(p.world) }
-    label(name,left+88.0,108.0,2.0,color)
-    label("$count",left+181.0,108.0,2.0,color)
+    label(name,hud_center(left,name),108.0,2.0,color)
+    label("$count",hud_center(left+152.0,"$count"),108.0,2.0,color)
     let y = 130.0+spacing*0.5
     for i in 1..group.len() {
         let e = group[i]
         if !tracked(e) { continue }
-        if spacing >= 12.0 { label("$i",left+28.0,y-3.0,1.0,0xf3f8ff) }
+        if spacing >= 12.0 { label("$i",left+8.0+hud_center(0.0,"$i")*0.5,y-3.0,1.0,0xf3f8ff) }
         meter(e.hp.to_f64()/monster_hp(e.world).to_f64(),left+45.0,y,153.0,std.f64.min(12.0,spacing-2.0),color)
         y += spacing
     }

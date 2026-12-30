@@ -66,11 +66,23 @@ priv fn draw(w: f64, h: f64, x: f64, y: f64, zoom: f64, blocks: [Block], group: 
     Gl.end()
     Gl.disable(0x0de1)
     if cached && zoom <= 2.5 {
-        filtered_castle(w-x*zoom,h-y*zoom,zoom)
+        filtered_scenery(w-x*zoom,h-y*zoom,zoom,3)
     } else {
         Gl.translate(w-x*zoom,h-y*zoom,0.0)
         Gl.scale(zoom,zoom,1.0)
-        citadel(blocks,world)
+        citadel(blocks[0..blocks.len()-1],world)
+    }
+    let shop = blocks[blocks.len()-1]
+    let sx = (shop.x-x)*zoom
+    let sy = (shop.y-y)*zoom
+    Gl.reset()
+    if std.f64.abs(sx) < w+90.0*zoom && std.f64.abs(sy) < h+100.0*zoom {
+        if cached && zoom <= 2.5 { filtered_scenery(w+sx,h+sy,zoom,8) }
+        else {
+            Gl.translate(w+sx,h+sy,0.0)
+            Gl.scale(zoom,zoom,1.0)
+            storefront(world)
+        }
     }
     if samples > 1.0 {
         composite(group,w,h,x,y,zoom,samples)
@@ -94,6 +106,7 @@ priv fn draw(w: f64, h: f64, x: f64, y: f64, zoom: f64, blocks: [Block], group: 
     draw_supplies(group)
     effects(shots,world)
     draw_sky(birds,w,h,x,y,zoom,time,world)
+    compass(group,shop,x,y,w,h,zoom)
     health_display(group,w,h,hud_offset(full))
 
 }
@@ -140,13 +153,15 @@ priv fn uniform(s: Actor,view: f64) needs { Gl } {
     Gl.rotate((s.angle-view)*57.295779513,0.0,0.0,1.0)
     Gl.translate(-s.recoil*17.0,0.0,0.0)
     Gl.begin(7)
-    box(10.0,0.0,12.5,0.95,0x241e1b)
-    box(3.0,0.0,6.0,1.9,0x62381f)
-    box(8.0,0.0,8.0,1.3,0xb56732)
-    box(9.0,-0.7,7.0,0.35,0xe3a25e)
-    box(7.0,0.0,2.4,0.9,0x343232)
-    box(21.0,0.0,0.65,1.5,0x20232b)
-    box(18.0,-0.4,3.4,0.3,0x959897)
+    if s.gear != 0 { gun_art(s.gear,s.world) } else {
+        box(10.0,0.0,12.5,0.95,0x241e1b)
+        box(3.0,0.0,6.0,1.9,0x62381f)
+        box(8.0,0.0,8.0,1.3,0xb56732)
+        box(9.0,-0.7,7.0,0.35,0xe3a25e)
+        box(7.0,0.0,2.4,0.9,0x343232)
+        box(21.0,0.0,0.65,1.5,0x20232b)
+        box(18.0,-0.4,3.4,0.3,0x959897)
+    }
     Gl.end()
     oval(11.0,-1.0,1.7,1.3,0xffc185)
     oval(5.0,1.5,1.6,1.3,0xf4aa69)
@@ -189,7 +204,7 @@ priv fn effects(shots: [Shot],world: u64) needs { Gl } {
                 limb(b.x,b.y,b.x+dx,b.y+dy,1.8*width,0xfff7cb)
             }
         } else if b.blue {
-            plasma(b,weapon_color(world,weapon(world,b.owner)))
+            plasma(b,weapon_color(world,b.mode))
         } else if b.flame > 0.0 {
             let r = 6.0*std.f64.sqrt(b.flame/0.32)
             oval(b.x,b.y,r*1.6,r*1.6,0x63ff350e)

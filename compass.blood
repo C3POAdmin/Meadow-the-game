@@ -1,0 +1,65 @@
+namespace meadow
+
+priv fn heard_enemy(e: Actor,x: f64,y: f64,w: f64,h: f64,z: f64) -> bool {
+    enemy(e.kind) && !e.fallen && viewport_gain(e.x-x,e.y-y,w,h,z) > 0.0
+}
+
+priv fn compass_radius(z: f64) -> f64 { 72.0*z }
+
+// Bake the white edge and fill together so their opacity never stacks.
+priv fn compass_cell(mut pixels: Vec<u8>) {
+    let colors = [0xff3737u32,0x379bff,0xffdf22]
+    for icon in 0..3 {
+        for row in 0..24 {
+            for col in 0..24 {
+                let x = col.to_f64()+0.5
+                let y = std.f64.abs(row.to_f64()-11.5)
+                let edge = std.f64.min(x-3.0,(22.0-x)*0.5-y)
+                let fill = clamp(edge-1.15,0.0,1.0)
+                let at = 4*(row*2048+1880+24*icon+col)
+                for k in 0..3 {
+                    let channel = ((colors[icon] >> ((2-k)*8).to_u32()) & 255).to_f64()
+                    pixels[at+k] = (255.0+(channel-255.0)*fill).to_u8()
+                }
+                pixels[at+3] = (255.0*clamp(edge+0.5,0.0,1.0)).to_u8()
+            }
+        }
+    }
+}
+
+priv fn bearing(dx: f64,dy: f64,r: f64,icon: u64) needs { Gl } {
+    if dx == 0.0 && dy == 0.0 { return }
+    let angle = std.f64.atan2(dy,dx)*57.295779513
+    Gl.rotate(angle,0.0,0.0,1.0)
+    Gl.begin(7)
+    Gl.color(255,255,255,255)
+    // The base begins three texels into the 24-texel sprite.
+    patch(r-3.0,-12.0,24.0,24.0,(1880.0+24.0*icon.to_f64())/2048.0,0.0,24.0/2048.0,24.0/1024.0)
+    Gl.end()
+    Gl.rotate(-angle,0.0,0.0,1.0)
+}
+
+priv fn compass(group: [Actor],shop: Block,x: f64,y: f64,w: f64,h: f64,z: f64) needs { Gl } {
+    let p = group[0]
+    if p.fallen { return }
+    let r = compass_radius(z)
+    Gl.reset()
+    Gl.translate(w+(p.x-x)*z,h+(p.y-y)*z,0.0)
+    disc(0.0,0.0,r,0xffffff,0.5,6)
+    let names = ["N","E","S","W"]
+    for i in 0..4 {
+        let a = i.to_f64()*1.570796327
+        let u = (r+28.0)*std.f64.sin(a)
+        let v = -(r+28.0)*std.f64.cos(a)-6.0
+        label(names[i],u+1.0,v+1.0,2.0,0x8007101c)
+        label(names[i],u,v,2.0,0x80ffffff)
+    }
+    Gl.bind(0x0de1,2)
+    Gl.enable(0x0de1)
+    for e in group {
+        if heard_enemy(e,x,y,w,h,z) { bearing(e.x-p.x,e.y-p.y,r,0) }
+    }
+    bearing(-p.x,-p.y,r,1)
+    bearing(shop.x-p.x,shop.y+56.0-p.y,r,2)
+    Gl.disable(0x0de1)
+}

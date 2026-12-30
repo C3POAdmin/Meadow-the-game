@@ -1,6 +1,6 @@
 namespace meadow
 
-priv fn game_version() -> str { "0.1.0" }
+priv fn game_version() -> str { "0.2.0" }
 
 // Stable numeric tags, with missing minor or patch components treated as zero.
 priv fn version_code(tag: str) -> u64 {
@@ -112,6 +112,10 @@ priv fn release_state(tag: str) -> ReleaseState {
     .Current
 }
 
+priv fn startup_label(state: ReleaseState) -> str {
+    if state == .Checking { "BYPASS" } else { "CONTINUE" }
+}
+
 priv fn start_hit(x: f64,y: f64,state: ReleaseState) -> StartAction {
     if std.f64.abs(y-176.0) > 31.0 { return .Wait }
     if std.f64.abs(x-155.0) <= 142.0 { return .Bypass }
@@ -129,6 +133,7 @@ priv fn launch_session(window: u64,mut full: bool) needs { Win, Gl, Wave } {
 }
 
 priv fn startup(window: u64,mut full: bool) needs { Win, Gl, Wave, Web, std.tasks.Tasks } {
+    let pause: PauseMode = .Hidden
     let attempt: u64 = 1
     let action: StartAction = .Wait
     let freq: i64 = 0
@@ -156,7 +161,7 @@ priv fn startup(window: u64,mut full: bool) needs { Win, Gl, Wave, Web, std.task
                 fetch_tag(progress,cancel)
             }
             while !std.tasks.Task.is_finished(job) {
-                if !poll(window,-1,mut full,mut drag,freq,mut last,mut dt,mut wheel,mut dx,mut dy,mut mx,mut my,mut w,mut h) {
+                if !poll(window,-1,mut pause,mut full,mut drag,freq,mut last,mut dt,mut wheel,mut dx,mut dy,mut mx,mut my,mut w,mut h) {
                     action = .Close
                     break
                 }
@@ -167,7 +172,7 @@ priv fn startup(window: u64,mut full: bool) needs { Win, Gl, Wave, Web, std.task
                     if action == .Bypass { break }
                 }
                 splash(w,h,time,progress.load(.Acquire),attempt,"",false,mx,my)
-                let _ = present(full,w,h,mx,my)
+                let _ = present(full,w,h,mx,my,.Hidden)
             }
             // Finish the current bounded WinHTTP call and close every handle before play.
             if action != .Wait { cancel.store(1,.Release) }
@@ -178,7 +183,7 @@ priv fn startup(window: u64,mut full: bool) needs { Win, Gl, Wave, Web, std.task
         let state = release_state(tag)
         let elapsed: f64 = 0.0
         loop {
-            if !poll(window,-1,mut full,mut drag,freq,mut last,mut dt,mut wheel,mut dx,mut dy,mut mx,mut my,mut w,mut h) { return }
+            if !poll(window,-1,mut pause,mut full,mut drag,freq,mut last,mut dt,mut wheel,mut dx,mut dy,mut mx,mut my,mut w,mut h) { return }
             time += dt
             elapsed += dt
             if drag.fire {
@@ -190,7 +195,7 @@ priv fn startup(window: u64,mut full: bool) needs { Win, Gl, Wave, Web, std.task
                 if action == .Bypass || action == .Retry { break }
             }
             splash(w,h,time,100,attempt,tag,failed_link,mx,my)
-            let _ = present(full,w,h,mx,my)
+            let _ = present(full,w,h,mx,my,.Hidden)
             if state == .Current && elapsed >= 4.0 { break }
         }
         if action != .Retry { break }
@@ -248,5 +253,5 @@ priv fn splash(w: f64,h: f64,time: f64,progress: u64,attempt: u64,tag: str,faile
     if state == .Newer { start_button(-155.0,"DOWNLOAD UPDATE",0x83caff,hover == .Download) }
     else if state == .Unavailable { start_button(-155.0,"RETRY",0xffc477,hover == .Retry) }
     else { label(if state == .Checking { "CHECKING" } else { "READY" },-155.0,170.0,2.0,0x91adc6) }
-    start_button(155.0,"BYPASS",0x55edb1,hover == .Bypass)
+    start_button(155.0,startup_label(state),0x55edb1,hover == .Bypass)
 }

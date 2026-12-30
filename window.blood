@@ -3,6 +3,15 @@ namespace meadow
 @derive(Copy) priv struct Drag { priv active: bool, priv fire: bool, priv moved: bool, priv x: i32, priv y: i32 }
 
 priv extern service Win {
+    fn memory_dc(dc: u64) -> u64 = "CreateCompatibleDC"
+    fn bitmap(dc: u64,w: i32,h: i32) -> u64 = "CreateCompatibleBitmap"
+    fn font(height: i32,width: i32,angle: i32,orientation: i32,weight: i32,italic: u32,underline: u32,strike: u32,charset: u32,precision: u32,clip: u32,quality: u32,pitch: u32,name: std.ffi.CStr) -> u64 = "CreateFontA"
+    fn select(dc: u64,obj: u64) -> u64 = "SelectObject"
+    fn delete_object(obj: u64) -> i32 = "DeleteObject"
+    fn delete_dc(dc: u64) -> i32 = "DeleteDC"
+    fn fill_dc(dc: u64,x: i32,y: i32,w: i32,h: i32,op: u32) -> i32 = "PatBlt"
+    fn text(dc: u64,title: std.ffi.CStr,count: i32,@ptr mut rect: [i32],flags: u32) -> i32 = "DrawTextA"
+    fn dib(dc: u64,bmp: u64,start: u32,n: u32,@ptr mut data: [u8],@ptr mut info: [u32],mode: u32) -> i32 = "GetDIBits"
     fn browse(hwnd: u64,verb: std.ffi.CStr,url: std.ffi.CStr,args: u64,dir: u64,show: i32) -> i64 = "ShellExecuteA"
     fn module_path(module: u64,@ptr mut path: [u16],size: u32) -> u32 = "GetModuleFileNameW"
     fn file(@ptr path: [u16],access: u32,share: u32,security: u64,mode: u32,flags: u32,template: u64) -> i64 = "CreateFileW"
@@ -78,7 +87,7 @@ priv fn result_click(shown: i64,clicked: i64) -> bool {
     elapsed >= 500 && elapsed < 2147483648
 }
 
-priv fn poll(hwnd: u64,shown: i64,mut full: bool, mut drag: Drag, freq: i64, mut last: i64, mut dt: f64, mut wheel: f64, mut dx: f64, mut dy: f64, mut mx: f64, mut my: f64, mut w: f64, mut h: f64) -> bool needs { Win } {
+priv fn poll(hwnd: u64,shown: i64,mut pause: PauseMode,mut full: bool, mut drag: Drag, freq: i64, mut last: i64, mut dt: f64, mut wheel: f64, mut dx: f64, mut dy: f64, mut mx: f64, mut my: f64, mut w: f64, mut h: f64) -> bool needs { Win } {
     wheel = 1.0
     dx = 0.0
     dy = 0.0
@@ -105,9 +114,17 @@ priv fn poll(hwnd: u64,shown: i64,mut full: bool, mut drag: Drag, freq: i64, mut
                 if shown >= 0 && !result_click(shown,msg[8].to_u32().to_i64()) { continue }
                 Win.rect(hwnd,mut r)
                 let control = display_hit(x,client_y,full,r[2])
+                if control == .Pause && pause == .Hidden { control = if full { .None } else { .Move } }
                 if control != .None {
                     drag.fire = false
                     drag.moved = false
+                    if control == .Pause {
+                        pause = if pause == .Paused { .Playing } else { .Paused }
+                        if drag.active {
+                            Win.release()
+                            drag.active = false
+                        }
+                    }
                     if control == .Close { return false }
                     if control == .Toggle && toggle_display(hwnd,full) { full = !full }
                     if control == .Move {
@@ -121,6 +138,7 @@ priv fn poll(hwnd: u64,shown: i64,mut full: bool, mut drag: Drag, freq: i64, mut
                 drag.x = x
                 drag.y = y
             } else if event == 0x204 {
+                if pause == .Paused { continue }
                 if y < 0 { continue }
                 Win.capture(hwnd)
                 drag = Drag { active: true, fire: false, moved: false, x: x, y: y }
@@ -178,6 +196,9 @@ test "decode packed mouse coordinates" {
 
 
 test "display controls reserve clicks without scaling the view" {
+    assert display_hit(1218,37,true,1400) == .Pause
+    assert display_hit(1250,14,false,1400) == .Pause
+    assert display_hit(1218,61,true,1400) == .None
     assert display_hit(40,37,true,1400) == .None
     assert display_hit(96,37,true,1400) == .None
     assert display_hit(1300,37,true,1400) == .Toggle
@@ -197,7 +218,7 @@ test "display controls reserve clicks without scaling the view" {
 }
 
 
-@derive(Copy, Eq) priv enum DisplayControl { None, Toggle, Close, Move }
+@derive(Copy, Eq) priv enum DisplayControl { None, Pause, Toggle, Close, Move }
 
 priv fn caption_height(full: bool) -> i32 { if full { 0 } else { 36 } }
 
@@ -211,10 +232,13 @@ priv fn display_hit(x: i32,y: i32,full: bool,width: i32) -> DisplayControl {
         if y >= caption_height(full) { return .None }
         if x >= width-48 { return .Close }
         if x >= width-96 { return .Toggle }
+        if x >= width-216 { return .Pause }
         return .Move
     }
     let local = x-button_offset(width)
-    if y < 16 || y >= 60 || local < 16 { return .None }
+    if y < 16 || y >= 60 { return .None }
+    if local >= -108 && local < 12 { return .Pause }
+    if local < 16 { return .None }
     if local < 68 { return .Toggle }
     if local >= 72 && local < 124 { return .Close }
     .None
@@ -262,7 +286,7 @@ priv fn caption(w: f64,h: f64,hover: DisplayControl) needs { Gl } {
     limb(edge-30.0,mid+6.0,edge-18.0,mid-6.0,0.9,ink)
 }
 
-priv fn present(full: bool,w: f64,h: f64,mx: f64,my: f64) -> i32 needs { Win, Gl } {
+priv fn present(full: bool,w: f64,h: f64,mx: f64,my: f64,pause: PauseMode) -> i32 needs { Win, Gl } {
     let hover = hovered_control(full,w,h,mx,my)
     if !full {
         caption(w,h,hover)
@@ -279,5 +303,17 @@ priv fn present(full: bool,w: f64,h: f64,mx: f64,my: f64) -> i32 needs { Win, Gl
         limb(90.0,30.0,106.0,46.0,1.7,ink)
         limb(90.0,46.0,106.0,30.0,1.7,ink)
     }
+    if pause != .Hidden {
+        Gl.reset()
+        let cx = 2.0*w-if full { 192.0 } else { 156.0 }
+        pause_button(cx,if full { 38.0 } else { 18.0 },pause == .Paused,hover == .Pause,full)
+    }
     Win.swap(Gl.dc())
+}
+
+test "pause lettering retains partial pixel coverage" {
+    let rgba = Vec.filled<u8>(512*256*4,255)
+    for x in 0..4 { rgba[x*4] = 0 }
+    assert caption_alpha(rgba,0,0) == 64
+    assert caption_alpha(rgba,1,0) == 0
 }

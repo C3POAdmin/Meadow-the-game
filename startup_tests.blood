@@ -30,3 +30,10 @@ test "release bypass works before and after connection failure" {
     assert release_state(game_version()) == .Current
     assert release_state("v99999.0") == .Newer
 }
+
+test "release button only offers bypass while checking" {
+    assert startup_label(.Checking) == "BYPASS"
+    assert startup_label(.Unavailable) == "CONTINUE"
+    assert startup_label(.Current) == "CONTINUE"
+    assert startup_label(.Newer) == "CONTINUE"
+}

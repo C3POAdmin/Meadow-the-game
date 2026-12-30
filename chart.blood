@@ -34,7 +34,7 @@ priv fn recenter(mut map: Chart,id: u64) {
 priv fn glyph(c: u8) -> u64 {
     match c {
         // Plus, lightning bolt and shield for the combat key.
-        43 => 0x08083e0808, 33 => 0x0c4e3f1908, 35 => 0x1f2141211f,
+        36 => 0x242a7f2a12, 43 => 0x08083e0808, 33 => 0x0c4e3f1908, 35 => 0x1f2141211f,
         46 => 0x00606000, 37 => 0x6313086463, 48 => 0x3e5149453e, 49 => 0x00427f4000, 50 => 0x4261514946,
         51 => 0x2141454b31, 52 => 0x1814127f10, 53 => 0x2745454539,
         54 => 0x3c4a494930, 55 => 0x0171090503, 56 => 0x3649494936,
@@ -195,11 +195,10 @@ priv fn star_chart(map: Chart,w: f64,h: f64,full: bool) needs { Gl } {
         planet_label(i,x+offset,y+44.0*z,size,if local && i == selected { hue(i) } else if local { 0xeaf4ff } else { 0x8f9ab7 })
     }
     Gl.begin(7)
-    box(2.0*w-166.0,hud_offset(full)+43.0,153.0,34.0,0xf0060a19)
+    box(2.0*w-166.0,hud_offset(full)+28.0,153.0,19.0,0xf0060a19)
     Gl.end()
-    label("ENEMIES VS MEADOW",2.0*w-166.0,hud_offset(full)+18.0,2.0,0xeaf4ff)
-    label("! DAMAGE",2.0*w-238.0,hud_offset(full)+48.0,2.0,0xffaa70)
-    label("# ARMOUR",2.0*w-94.0,hud_offset(full)+48.0,2.0,0x79caff)
+    label("! DAMAGE",2.0*w-238.0,hud_offset(full)+22.0,2.0,0xffaa70)
+    label("# ARMOUR",2.0*w-94.0,hud_offset(full)+22.0,2.0,0x79caff)
     label("FROM  ${world_name(map.origin)}",312.0,30.0,2.0,0xc6daff)
     Gl.begin(7)
     box(w,2.0*h-38.0,346.0,32.0,0xf0060a19)

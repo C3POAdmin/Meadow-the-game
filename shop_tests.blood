@@ -1,0 +1,91 @@
+namespace meadow
+
+test "shop cash scales and is collected once" {
+    let p = actor(.Soldier,0.0,0.0,0.0)
+    let e = actor(.Redcap,0.0,0.0,0.0)
+    e.fallen = true
+    e.drop = loot(0,0.52,0.1)
+    assert e.drop == .Cash
+    collect(mut p,mut e)
+    assert p.cash == 0
+    e.drop_age = flight_time()
+    collect(mut p,mut e)
+    collect(mut p,mut e)
+    assert p.cash == payout(0) && payout(24) > payout(1) && payout(1) > payout(0)
+}
+
+test "shop only sells affordable upgrades" {
+    let p = actor(.Soldier,0.0,0.0,0.0)
+    assert !buy(mut p,1)
+    for i in 1..=6 {
+        let offer = gun(i)
+        assert offer.cost > gun(i-1).cost && offer.power > gun(i-1).power
+        p.cash = offer.cost
+        assert buy(mut p,i)
+        assert p.cash == 0 && p.gear == i
+        p.cash = 9999
+        assert !buy(mut p,i) && !buy(mut p,i-1) && p.cash == 9999
+    }
+}
+
+test "shop porches are on land near the world edges" {
+    for world in 0..world_count() {
+        for seed in 1..=12 {
+            let blocks = district(world,seed)
+            let b = blocks[blocks.len()-1]
+            assert b.feature == .Shop && !porch(b,0.0,0.0)
+            assert porch(b,b.x,b.y+42.0)
+            assert std.f64.abs(b.x) >= 6100.0 || std.f64.abs(b.y) >= 4050.0
+            assert trace(blocks,b.x,b.y+110.0,0.0,-68.0,9.0) > 1.0
+            if world == 1 || world == 2 { assert shore(b.x,b.y+42.0) > 0.0 }
+        }
+    }
+}
+
+test "shop weapons deliver listed damage and patterns" {
+    let rng = std.rand.seeded(321)
+    let blocks: Vec<Block> = []
+    for i in 1..=6 {
+        let group: Vec<Actor> = [actor(.Soldier,0.0,0.0,0.0),actor(.Redcap,260.0,0.0,0.0)]
+        group[0].cash = 900
+        group[1].hp = 100
+        assert buy(mut group[0],i)
+        let shots: Vec<Shot> = []
+        fire_ready(mut group[0],0,0.01,mut rng,mut shots)
+        assert shots.len() == if i == 3 { 3 } else if i == 4 { 5 } else { 1 }
+        assert shots[0].beam == (i == 6)
+        assert shots[0].mode == gun(i).mode
+        let _ = advance(shots,blocks,mut group,0.4)
+        assert group[1].hp == 100-gun(i).power
+        if i == 5 {
+            for _ in 0..5 { fire_ready(mut group[0],0,0.16,mut rng,mut shots) }
+            assert shots.len() == 6 && group[0].remaining == 0
+        }
+    }
+}
+
+test "shop equipment and money travel with the rifleman" {
+    let rng = std.rand.seeded(55)
+    let saved = empty_worlds()
+    let group = inhabitants(0,district(0,55),mut rng)
+    group[0].cash = 300
+    assert buy(mut group[0],4)
+    for world in [1u64,0] {
+        travel_to(mut group,mut saved,world,district(world,55),mut rng)
+        assert group[0].cash == 80 && group[0].gear == 4
+    }
+}
+
+test "shop firing samples show the equipped patterns without changing the player" {
+    let p = actor(.Soldier,120.0,70.0,1.0)
+    for i in 1..=6 {
+        let sample = firing_sample(i,p.world,0.56)
+        assert sample.len() == if i == 3 { 3 } else if i == 4 { 5 } else if i == 5 { 6 } else { 1 }
+        assert sample[0].beam == (i == 6)
+        assert sample[0].blue == (i > 1)
+        if i == 6 { assert sample[0].length > 0.0 }
+        if i == 5 { assert sample[0].x > sample[1].x }
+        if i == 3 || i == 4 { assert sample[1].y < 0.0 && sample[2].y > 0.0 }
+    }
+    assert p.gear == 0 && p.cash == 0
+}

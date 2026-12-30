@@ -7,6 +7,8 @@ priv extern service Wave {
     fn prepare(device: u64,header: u64,size: u32) -> u32 = "waveOutPrepareHeader"
     fn submit(device: u64,header: u64,size: u32) -> u32 = "waveOutWrite"
     fn release(device: u64,header: u64,size: u32) -> u32 = "waveOutUnprepareHeader"
+    fn pause(device: u64) -> u32 = "waveOutPause"
+    fn resume(device: u64) -> u32 = "waveOutRestart"
     fn reset(device: u64) -> u32 = "waveOutReset"
     fn close(device: u64) -> u32 = "waveOutClose"
     fn alloc(flags: u32,size: u64) -> u64 = "GlobalAlloc"

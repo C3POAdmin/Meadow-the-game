@@ -152,12 +152,16 @@ priv fn weapon(world: u64,id: u64) -> Weapon {
 priv fn beam_duration(world: u64) -> f64 { 1.5+0.25*depth(world).to_f64() }
 priv fn beam_rest(world: u64) -> f64 { 6.0-0.5*depth(world).to_f64() }
 
+priv fn firing_mode(p: Actor,id: u64) -> Weapon {
+    if p.kind == .Soldier { gun(p.gear).mode } else { weapon(p.world,id) }
+}
+
 priv fn volley(p: Actor,id: u64,mut shots: Vec<Shot>) {
-    let mode = weapon(p.world,id)
+    let mode = firing_mode(p,id)
     let first = launch(p,id,p.angle)
     if mode == .Beam {
         first.beam = true
-        first.charge = 0.72-0.06*depth(p.world).to_f64()
+        first.charge = if p.kind == .Soldier { 0.0 } else { 0.72-0.06*depth(p.world).to_f64() }
     }
     shots.push(first)
     if mode != .Triple && mode != .Fan { return }
@@ -176,6 +180,12 @@ priv fn fire_enemy(mut p: Actor,id: u64,attacking: bool,dt: f64,mut rng: std.ran
         p.remaining = 0
         return
     }
+    fire_ready(mut p,id,dt,mut rng,mut shots)
+}
+
+priv fn burst_count(world: u64) -> u64 { if depth(world) == 4 { 10 } else { 6 } }
+
+priv fn fire_ready(mut p: Actor,id: u64,dt: f64,mut rng: std.rand.Rng,mut shots: Vec<Shot>) {
     if p.remaining > 0 {
         p.interval -= dt
         if p.interval <= 0.0 {
@@ -185,15 +195,16 @@ priv fn fire_enemy(mut p: Actor,id: u64,attacking: bool,dt: f64,mut rng: std.ran
         }
     } else if p.cooldown <= 0.0 {
         volley(p,id,mut shots)
-        if p.kind == .Redcap { p.recoil = 0.12 }
-        if weapon(p.world,id) == .Beam {
-            p.cooldown = beam_duration(p.world)+beam_rest(p.world)
+        if p.kind == .Redcap || p.kind == .Soldier { p.recoil = 0.12 }
+        if firing_mode(p,id) == .Beam {
+            p.cooldown = beam_duration(p.world)+if p.kind == .Soldier { 0.45 } else { beam_rest(p.world) }
             return
         }
-        if weapon(p.world,id) == .Burst {
-            p.remaining = if depth(p.world) == 4 { 9 } else { 5 }
+        if firing_mode(p,id) == .Burst {
+            p.remaining = burst_count(p.world)-1
             p.interval = 0.16/fire_rate(p.world)
         }
+        if p.kind == .Soldier { return }
         p.cooldown = (5.0+rng.unit()*11.0)/fire_rate(p.world)
     }
 }

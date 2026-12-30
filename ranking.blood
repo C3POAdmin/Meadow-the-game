@@ -120,11 +120,15 @@ priv fn result_button(x: f64,title: str,primary: bool,hover: bool) needs { Gl } 
     label(title,x,351.0,3.0,if primary { 0x102439 } else { 0xf4f7ff })
 }
 
-priv fn results(board: [ResultRow],rank: u64,saved: bool,w: f64,h: f64,mx: f64,my: f64) needs { Gl } {
+priv fn dim_scene(w: f64,h: f64) needs { Gl } {
     Gl.reset()
     Gl.begin(7)
     box(w,h,w,h,0xb3050b16)
     Gl.end()
+}
+
+priv fn results(board: [ResultRow],rank: u64,saved: bool,w: f64,h: f64,mx: f64,my: f64) needs { Gl } {
+    dim_scene(w,h)
     let scale = results_scale(w,h)
     Gl.translate(w,h,0.0)
     Gl.scale(scale,scale,1.0)

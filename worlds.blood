@@ -105,6 +105,8 @@ priv fn travel_to(mut group: Vec<Actor>,mut saved: Vec<Vec<Actor>>,world: u64,bl
         group[i].remaining = 0 }
     saved[player.world] = std.mem.take(mut group)
     player.world = world
+    player.remaining = 0
+    player.cooldown = 0.0
     player.x = 0.0
     player.y = 0.0
     group = std.mem.take(mut saved[world])

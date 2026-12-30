@@ -1,0 +1,56 @@
+namespace meadow
+
+priv fn payout(world: u64) -> u64 { 10+6*depth(world)+world }
+
+priv fn district(world: u64,seed: u64) -> Vec<Block> {
+    let blocks = stronghold(world)
+    let rng = std.rand.seeded(seed+world)
+    let side = if rng.unit() < 0.5 { -1.0 } else { 1.0 }
+    let vertical = rng.unit() < 0.5
+    let x = if vertical { side*rng.range_f64(6100.0,6750.0) } else { rng.range_f64(-6400.0,6400.0) }
+    let y = if vertical { rng.range_f64(-4400.0,4400.0) } else { side*rng.range_f64(4150.0,4700.0) }
+    // On island worlds use a main island intersected by both bridge axes.
+    if world == 1 || world == 2 {
+        x = bridge_axis(x*0.5)*2.0
+        y = bridge_axis(y*0.5)*2.0-40.0
+    }
+    blocks.push(Block { feature: .Shop, x: x,y: y,rx: 62.0,ry: 28.0 })
+    blocks
+}
+
+priv fn porch(b: Block,x: f64,y: f64) -> bool {
+    std.f64.abs(x-b.x) <= 46.0 && y >= b.y+28.0 && y <= b.y+84.0
+}
+
+priv struct Gun {
+    priv name: str
+    priv style: str
+    priv cost: u64
+    priv power: u64
+    priv mode: Weapon
+}
+
+priv fn gun(i: u64) -> Gun {
+    match i {
+        1 => Gun { name: "HIGH NOON",style: "CARBINE",cost: 20,power: 2,mode: .Single },
+        2 => Gun { name: "BLUE STEEL",style: "PLASMA RIFLE",cost: 50,power: 3,mode: .Single },
+        3 => Gun { name: "CERBERUS",style: "TRIPLE SHOTGUN",cost: 110,power: 4,mode: .Triple },
+        4 => Gun { name: "WIDOWMAKER",style: "FIVE SHOT FAN",cost: 220,power: 5,mode: .Fan },
+        5 => Gun { name: "RATTLER",style: "BURST SMG",cost: 400,power: 7,mode: .Burst },
+        6 => Gun { name: "SUNLANCE",style: "BEAM CANNON",cost: 750,power: 14,mode: .Beam },
+        _ => Gun { name: "SERVICE RIFLE",style: "RIFLE",cost: 0,power: 1,mode: .Single }
+    }
+}
+
+priv fn available(p: Actor,i: u64) -> bool {
+    i > p.gear && i <= 6 && p.cash >= gun(i).cost
+}
+
+priv fn buy(mut p: Actor,i: u64) -> bool {
+    if !available(p,i) { return false }
+    p.cash -= gun(i).cost
+    p.gear = i
+    p.remaining = 0
+    p.cooldown = 0.0
+    true
+}

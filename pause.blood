@@ -1,0 +1,70 @@
+namespace meadow
+
+@derive(Copy,Eq) priv enum PauseMode { Hidden, Playing, Paused }
+
+// Average a 4x4 area of black-on-white GDI text for each output pixel.
+priv fn caption_alpha(src: [u8],x: u64,y: u64) -> u8 {
+    let sum: u64 = 0
+    for row in 0..4 {
+        for col in 0..4 {
+            sum += 255-src[4*((4*y+row)*512+4*x+col)].to_u64()
+        }
+    }
+    ((sum+8)/16).to_u8()
+}
+priv fn pause_labels() needs { Win, Gl } {
+    let dc = Win.memory_dc(Gl.dc())
+    if dc == 0 { return }
+    defer { let _ = Win.delete_dc(dc) }
+    let bmp = Win.bitmap(Gl.dc(),512,256)
+    if bmp == 0 { return }
+    defer { let _ = Win.delete_object(bmp) }
+    let font = Win.font(-72,0,0,0,600,0,0,0,1,0,0,4,0,c"Segoe UI")
+    let old_font = Win.select(dc,font)
+    let old_bitmap = Win.select(dc,bmp)
+    let _ = Win.fill_dc(dc,0,0,512,256,0xff0062)
+    let top: Vec<i32> = [0,0,512,128]
+    let bottom: Vec<i32> = [0,128,512,256]
+    let _ = Win.text(dc,c"Pause",-1,mut top,0x25)
+    let _ = Win.text(dc,c"Continue",-1,mut bottom,0x25)
+    let _ = Win.select(dc,old_bitmap)
+    let _ = Win.select(dc,old_font)
+    let _ = Win.delete_object(font)
+    let info: Vec<u32> = [40,512,256,0x200001,0,0,0,0,0,0]
+    let source = Vec.filled<u8>(512*256*4,255)
+    if Win.dib(dc,bmp,0,256,mut source,mut info,0) == 0 { return }
+    let pixels = Vec.filled<u8>(128*64*4,255)
+    for i in 0..8192 {
+        pixels[4*i+3] = caption_alpha(source,i%128,i/128)
+    }
+    Gl.bind(0x0de1,12)
+    Gl.param(0x0de1,0x2801,0x2601)
+    Gl.param(0x0de1,0x2800,0x2601)
+    Gl.upload(0x0de1,0,0x1908,128,64,0,0x1908,0x1401,pixels)
+}
+
+priv fn pause_button(x: f64,y: f64,paused: bool,hover: bool,full: bool) needs { Gl } {
+    let ink: u32 = 0xf3f6fc
+    Gl.begin(7)
+    box(x,y,60.0,if full { 22.0 } else { 18.0 },if hover { 0x424956 } else if full { 0xea101928 } else { 0x232832 })
+    if !paused {
+        box(x-34.0,y,1.5,6.0,ink)
+        box(x-28.0,y,1.5,6.0,ink)
+    }
+    Gl.end()
+    if paused {
+        Gl.begin(4)
+        paint(ink)
+        Gl.point(x-49.0,y-6.0)
+        Gl.point(x-49.0,y+6.0)
+        Gl.point(x-38.0,y)
+        Gl.end()
+    }
+    Gl.bind(0x0de1,12)
+    Gl.enable(0x0de1)
+    Gl.begin(7)
+    paint(ink)
+    patch(x-39.0,y-16.0,96.0,32.0,16.0/128.0,if paused { 0.0 } else { 0.5 },96.0/128.0,0.5)
+    Gl.end()
+    Gl.disable(0x0de1)
+}
