@@ -1,0 +1,73 @@
+namespace meadow
+
+test "health gunfire takes multiple hits and bars expire separately" {
+    let group: Vec<Actor> = [actor(.Soldier,0.0,0.0,0.0),actor(.Machine,140.0,0.0,0.0),actor(.Beast,0.0,140.0,0.0)]
+    let blocks = fortress()
+    let first = [launch(group[0],0,0.0)]
+    let second = [launch(group[0],0,1.570796327)]
+    let _ = advance(first,blocks,mut group,0.25)
+    assert group[1].hp == capacity(.Machine)-1 && !group[1].fallen
+    let _ = advance(second,blocks,mut group,1.0)
+    assert visible_targets(group) == 2
+    let _ = advance([],blocks,mut group,2.0)
+    assert visible_targets(group) == 1 && group[1].recent == 0.0
+    let _ = advance(second,blocks,mut group,0.5)
+    let _ = advance([],blocks,mut group,2.5)
+    assert visible_targets(group) == 1
+    let _ = advance([],blocks,mut group,0.5)
+    assert visible_targets(group) == 0
+    for _ in 1..capacity(.Machine) { let _ = advance(first,blocks,mut group,0.25) }
+    assert group[1].fallen && group[1].hp == 0 && visible_targets(group) == 0
+}
+
+test "health travel takes one injured rifleman between castles" {
+    let blocks = fortress()
+    let rng = std.rand.seeded(22)
+    let group = populate(blocks,mut rng)
+    let saved = empty_worlds()
+    group[0].shield = 47
+    group[0].points = 83
+    group[0].hp -= 2
+    let route: Vec<u64> = [1,2,3,4,0,2]
+    for world in route {
+        group[0].x = 300.0
+        travel_to(mut group,mut saved,world,blocks,mut rng)
+        assert group[0].shield == 47 && group[0].points == 83 && group[0].hp == capacity(.Soldier)-2 && group[0].world == world
+        assert group[0].x == 0.0 && group[0].y == 0.0
+        for residents in saved {
+            for p in residents { assert p.kind != .Soldier }
+        }
+        for i in 1..group.len() { assert group[i].kind != .Soldier }
+        assert group[1].kind == .Walker
+    }
+}
+
+test "health walkers use boats and avoid lava" {
+    let p = actor(.Walker,730.0,160.0,0.0)
+    p.world = 1
+    assert !passable(p,p.x,p.y) && passable(p,730.0,0.0)
+    p.world = 2
+    assert afloat(p)
+    p.x = 0.0
+    assert !afloat(p)
+}
+
+test "health rifleman falls on the last hit only" {
+    let group: Vec<Actor> = [actor(.Soldier,0.0,0.0,0.0),actor(.Machine,-90.0,0.0,0.0)]
+    let blocks = fortress()
+    let shots = [launch(group[1],1,0.0)]
+    for i in 1..=10 {
+        let _ = advance(shots,blocks,mut group,0.6)
+        assert group[0].hp == capacity(.Soldier)-10*i
+        assert group[0].fallen == (i == 10)
+    }
+}
+
+
+
+test "health headings share the stat label margin" {
+    assert hud_center(0.0,"RIFLEMAN")-53.0 == 16.0
+    assert hud_center(0.0,"FALLEN")-39.0 == 16.0
+    assert hud_center(0.0,"POINTS") == hud_center(0.0,"HEALTH")
+    assert hud_center(0.0,"SHIELDS")-46.0 == 16.0
+}

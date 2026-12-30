@@ -1,0 +1,62 @@
+namespace meadow
+
+// The driver retains WAVEHDR and PCM until unprepare succeeds. Keep both
+// in one fixed Windows allocation per block, independent of Blood vectors.
+priv extern service Wave {
+    fn open(mut device: u64,id: u32,@ptr format: [u16],callback: u64,instance: u64,flags: u32) -> u32 = "waveOutOpen"
+    fn prepare(device: u64,header: u64,size: u32) -> u32 = "waveOutPrepareHeader"
+    fn submit(device: u64,header: u64,size: u32) -> u32 = "waveOutWrite"
+    fn release(device: u64,header: u64,size: u32) -> u32 = "waveOutUnprepareHeader"
+    fn reset(device: u64) -> u32 = "waveOutReset"
+    fn close(device: u64) -> u32 = "waveOutClose"
+    fn alloc(flags: u32,size: u64) -> u64 = "GlobalAlloc"
+    fn free(address: u64) -> u64 = "GlobalFree"
+    fn header(dest: u64,@ptr src: [u64],bytes: u64) = "RtlMoveMemory"
+    fn data(dest: u64,@ptr src: [i16],bytes: u64) = "RtlMoveMemory"
+}
+
+priv struct Output {
+    priv device: u64
+    priv buffers: Vec<u64>
+    priv filled: u64
+    priv next: u64
+}
+
+priv fn speakers() -> Output needs { Wave } {
+    let device: u64 = 0
+    let format: Vec<u16> = [1,2,24000,0,30464,1,4,16,0]
+    let buffers: Vec<u64> = []
+    if Wave.open(mut device,0xffffffff,format,0,0,0) == 0 {
+        for _ in 0..4 {
+            let address = Wave.alloc(64,48+1920)
+            if address == 0 { break }
+            buffers.push(address)
+        }
+    }
+    Output { device: device,buffers: move buffers,filled: 0,next: 0 }
+}
+
+priv fn playback(mut output: Output,mut m: Mixer,zoom: f64) needs { Wave } {
+    let d = output.device
+    for _ in 0..output.buffers.len() {
+        let ptr = output.buffers[output.next]
+        if output.filled == output.buffers.len() && Wave.release(d,ptr,48) != 0 { break }
+        let header: Vec<u64> = [ptr+48,1920,0,0,0,0]
+        Wave.header(ptr,header,48)
+        mix_block(mut m,zoom)
+        Wave.data(ptr+48,m.pcm,1920)
+        if Wave.prepare(d,ptr,48) != 0 || Wave.submit(d,ptr,48) != 0 { break }
+        if output.filled < output.buffers.len() { output.filled += 1 }
+        output.next = (output.next+1)%output.buffers.len()
+    }
+}
+
+priv fn silence(output: Output) needs { Wave } {
+    if output.device == 0 { return }
+    let _ = Wave.reset(output.device)
+    for ptr in output.buffers {
+        if Wave.release(output.device,ptr,48) == 0 { let _ = Wave.free(ptr) }
+    }
+    let _ = Wave.close(output.device)
+}
+

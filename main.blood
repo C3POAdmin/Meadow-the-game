@@ -1,0 +1,214 @@
+namespace meadow
+
+priv fn clamp(v: f64, low: f64, high: f64) -> f64 {
+    if v < low { low } else if v > high { high } else { v }
+}
+
+priv fn camera(pos: f64, drag: f64, cursor: f64, old: f64, scale: f64, half: f64, extent: f64) -> f64 {
+    let limit: f64 = extent - half / scale
+    if limit <= 0.0 { return 0.0 }
+    clamp(pos + (cursor - drag) / old - cursor / scale, -limit, limit)
+}
+
+pub fn main() -> u8 {
+    provide { Win, Gl, Wave } {
+        let window = open()
+        if window == 0 { return 1 }
+        orbit_textures()
+        let board = load_scores()
+        while play_round(window,mut board) {
+            let _ = Win.release()
+        }
+    }
+    0
+}
+
+priv fn play_round(window: u64,mut board: Vec<ResultRow>) -> bool needs { Win, Gl, Wave } {
+    grass()
+    clouds()
+    atlas()
+    let audio = mixer()
+    let output = speakers()
+    let freq: i64 = 0
+    let last: i64 = 0
+    Win.frequency(mut freq)
+    Win.counter(mut last)
+    let drag = Drag { active: false, fire: false, moved: false, x: 0, y: 0 }
+    let x: f64 = 0.0
+    let y: f64 = 0.0
+    let zoom: f64 = 1.0
+    let first_frame = true
+    let waiting_for_motion = true
+    let landing_x: f64 = 0.0
+    let landing_y: f64 = 0.0
+    let map = chart_at(last.to_u64())
+    let departure: i64 = 0
+    let world: u64 = 0
+    let saved = empty_worlds()
+    let birds: Vec<Flight> = []
+    let wind = std.rand.seeded(last.to_u64())
+    let blocks = fortress()
+    let cached = bake_castle(blocks,0)
+    let rng = std.rand.seeded(last.to_u64())
+    let group = populate(blocks,mut rng)
+    let shots: Vec<Shot> = []
+    let started = last
+    let visited = Vec.filled<bool>(world_count(),false)
+    visited[0] = true
+    let rank: u64 = 0
+    let shown: i64 = -1
+    let persisted = true
+    let time: f64 = 0.0
+    let dt: f64 = 0.0
+    let wheel: f64 = 1.0
+    let dx: f64 = 0.0
+    let dy: f64 = 0.0
+    let mx: f64 = 0.0
+    let my: f64 = 0.0
+    let w: f64 = 700.0
+    let h: f64 = 500.0
+    while poll(window,shown, mut drag, freq, mut last, mut dt, mut wheel, mut dx, mut dy, mut mx, mut my, mut w, mut h) {
+        if first_frame {
+            first_frame = false
+            landing_x = mx
+            landing_y = my
+            started = last
+        }
+        if rank != 0 {
+            if shown >= 0 && drag.fire {
+                let action = result_action(drag.x.to_f64()-w,drag.y.to_f64()-h,results_scale(w,h))
+                if action != .None {
+                    silence(output)
+                    return action == .Retry
+                }
+            }
+            drag.fire = false
+            drag.moved = false
+            draw(w,h,x,y,zoom,blocks,group,shots,time,birds,cached)
+            results(board,rank,persisted,w,h,mx,my)
+            let presented = Win.swap(Gl.dc())
+            if shown < 0 && presented != 0 {
+                shown = Win.ticks().to_i64()
+                park_cursor(window,w,h)
+            }
+            continue
+        }
+        if !map.active && wheel > 0.0 && wheel < 1.0 && zoom*wheel <= min_zoom() {
+            recenter(mut map,world)
+            wheel = 1.0
+            audio.voices.clear()
+        }
+        if map.active && (wheel >= 0.0 || map.origin != map.destination) {
+            let selected = map.destination
+            if map.origin != map.destination {
+                drag.fire = false
+                drag.moved = false
+                let elapsed = (last-departure).to_f64()/freq.to_f64()
+                if !arrived(mut map,elapsed) {
+                    star_chart(map,w,h)
+                    continue
+                }
+            } else {
+                if wheel == 0.0 { recenter(mut map,world) }
+                selected = navigate(mut map,drag,w,h,dx,dy,wheel,dt)
+                drag.fire = false
+                drag.moved = false
+                if selected != world {
+                    if depart(mut map,selected) { departure = last }
+                    star_chart(map,w,h)
+                    continue
+                }
+            }
+            map.active = false
+            if selected != world {
+                blocks = stronghold(selected)
+                travel_to(mut group,mut saved,selected,blocks,mut rng)
+                world = selected
+                visited[world] = true
+                landscape(world)
+                cached = bake_castle(blocks,world)
+                shots.clear()
+            }
+            x = group[0].x
+            y = group[0].y
+            zoom = min_zoom()
+            waiting_for_motion = true
+            landing_x = mx
+            landing_y = my
+            continue
+        }
+        if wheel < 0.0 {
+            map.active = false
+            group = inhabitants(world,blocks,mut rng)
+            started = last
+            visited = Vec.filled<bool>(world_count(),false)
+            visited[world] = true
+            shots.clear()
+            audio.voices.clear()
+            drag.moved = false
+            drag.fire = false
+            x = 0.0
+            y = 0.0
+            zoom = 1.0
+        } else if wheel == 0.0 {
+            x = group[0].x
+            y = group[0].y
+        } else {
+            let next: f64 = clamp(zoom * wheel, min_zoom(), 16.0)
+            x = camera(x, dx, 0.0, zoom, next, w, 7000.0+w/next)
+            y = camera(y, dy, 0.0, zoom, next, h, 5000.0+h/next)
+            zoom = next
+        }
+        time += dt
+        if waiting_for_motion {
+            waiting_for_motion = std.f64.hypot(mx-landing_x,my-landing_y) < 2.0
+            if waiting_for_motion { drag.moved = false }
+        }
+        if drag.active || wheel != 1.0 { drag.moved = false }
+        let ax = if drag.fire { drag.x.to_f64()-w } else { mx }
+        let ay = if drag.fire { drag.y.to_f64()-h } else { my }
+        let inside = !drag.active && ax >= -w && ax <= w && ay >= -h && ay <= h
+        let old_x = group[0].x
+        let old_y = group[0].y
+        move_group(mut group,blocks,mut rng,dt,85.0/zoom,inside && drag.moved,x+ax/zoom,y+ay/zoom,inside && drag.fire,mut shots)
+        drag.fire = false
+        // Follow actual displacement so blocked movement never pushes the camera.
+        x += group[0].x-old_x
+        y += group[0].y-old_y
+        shots = advance(shots,blocks,mut group,dt)
+        if group[0].fallen {
+            let worlds: u64 = 0
+            for seen in visited { if seen { worlds += 1 } }
+            let row = ResultRow { points: group[0].points,kills: group[0].kills,worlds: worlds,seconds: ((last-started)/freq).to_u64() }
+            rank = insert_score(mut board,row)
+            persisted = save_scores(board)
+            group[0].tilt = 90.0
+            if drag.active {
+                Win.release()
+                drag.active = false
+            }
+            continue
+        }
+        let sky_w = w/min_zoom()
+        let sky_h = h/min_zoom()
+        if birds.len() == 0 { birds = flights(sky_w,sky_h) }
+        fly(mut birds,mut wind,sky_w,sky_h,dt)
+        locate(mut audio,group,birds,x,y,w,h,zoom)
+        playback(mut output,mut audio,zoom)
+        draw(w,h,x,y,zoom,blocks,group,shots,time,birds,cached)
+        let _ = Win.swap(Gl.dc())
+    }
+    silence(output)
+    false
+}
+
+test "zoom holds cursor point" {
+    assert camera(10.0, 0.0, 100.0, 1.0, 2.0, 700.0, 7000.0) == 60.0
+}
+
+test "drag scales and stops at edges" {
+    assert camera(0.0, 80.0, 0.0, 4.0, 4.0, 500.0, 5000.0) == -20.0
+    assert camera(4500.0, -80.0, 0.0, 1.0, 1.0, 500.0, 5000.0) == 4500.0
+}
+
+

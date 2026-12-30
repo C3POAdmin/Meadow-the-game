@@ -1,0 +1,86 @@
+namespace meadow
+
+test "supplies damage and gradual scaling" {
+    for id in 0..world_count() {
+        let p = actor(.Soldier,0.0,0.0,0.0)
+        p.world = id
+        damage(mut p)
+        assert p.hp == 90-depth(id)
+        p.hp = 100
+        p.shield = 100
+        damage(mut p)
+        assert p.hp > 90 && p.shield < 100
+        assert loot(id,0.01,0.0) == .Medical
+        assert loot(id,0.01,0.9) == .Shield
+        assert loot(id,0.8,0.9) == .Empty
+    }
+    assert loot(0,0.22,0.5) == .Empty && loot(24,0.22,0.5) == .Shield
+}
+
+test "supplies only collected once by living rifleman" {
+    let p = actor(.Soldier,0.0,0.0,0.0)
+    let e = actor(.Machine,0.0,0.0,0.0)
+    e.drop = .Shield
+    collect(mut p,mut e)
+    assert p.shield == 0
+    e.fallen = true
+    e.tilt = 90.0
+    e.drop_age = flight_time()
+    collect(mut p,mut e)
+    collect(mut p,mut e)
+    assert p.shield == 12 && e.drop == .Empty
+    e.drop = .Medical
+    p.hp = 96
+    collect(mut p,mut e)
+    assert p.hp == 100 && e.drop == .Empty
+    p.fallen = true
+    p.hp = 0
+    e.drop = .Medical
+    collect(mut p,mut e)
+    assert p.hp == 0 && e.drop == .Medical
+}
+
+test "supplies roll once on death and persist until approached" {
+    let rng = std.rand.seeded(99)
+    let shots: Vec<Shot> = []
+    let blocks = fortress()
+    let found = false
+    for _ in 0..100 {
+        let group: Vec<Actor> = [actor(.Soldier,0.0,0.0,0.0),actor(.Machine,120.0,0.0,0.0)]
+        group[1].hp = 1
+        let _ = advance([launch(group[0],0,0.0)],blocks,mut group,0.25)
+        assert group[1].fallen
+        for _ in 0..4 { move_group(mut group,blocks,mut rng,0.1,0.0,false,0.0,0.0,false,mut shots) }
+        if group[1].drop != .Shield { continue }
+        found = true
+        assert group[0].shield == 0
+        group[0].x = group[1].drop_x
+        for _ in 0..5 { move_group(mut group,blocks,mut rng,0.1,0.0,false,0.0,0.0,false,mut shots) }
+        assert group[0].shield == 12 && group[1].drop == .Empty
+        break
+    }
+    assert found
+}
+
+test "supplies in lava move to a reachable crossing" {
+    let e = actor(.Beast,-730.0,180.0,0.0)
+    e.world = 1
+    place_supply(mut e,fortress(),0.0)
+    let x = e.drop_x
+    let y = e.drop_y
+    assert crossing(x,y) == 0.0
+}
+
+test "supplies arc clears fallen monster and walls" {
+    let e = actor(.Machine,0.0,0.0,0.0)
+    e.fallen = true
+    e.drop = .Medical
+    let blocks = [Block { x: 62.0,y: 0.0,rx: 14.0,ry: 32.0,feature: .Classic }]
+    place_supply(mut e,blocks,100.0)
+    assert e.drop_x < -50.0
+    let (x,y) = arc(e,0.5)
+    assert x == e.drop_x*0.5 && y < -20.0
+    let (u,v) = arc(e,1.0)
+    assert u == e.drop_x && v == e.drop_y
+}
+

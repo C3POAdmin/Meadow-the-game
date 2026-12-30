@@ -1,0 +1,253 @@
+namespace meadow
+
+priv extern service Gl {
+    fn dc() -> u64 = "wglGetCurrentDC"
+    fn clear(mask: u32) = "glClear"
+    fn integer(name: u32, mut value: i32) = "glGetIntegerv"
+    fn copy(target: u32, level: i32, ox: i32, oy: i32, x: i32, y: i32, w: i32, h: i32) = "glCopyTexSubImage2D"
+    fn viewport(x: i32, y: i32, w: i32, h: i32) = "glViewport"
+    fn matrix(mode: u32) = "glMatrixMode"
+    fn reset() = "glLoadIdentity"
+    fn ortho(l: f64, r: f64, b: f64, t: f64, near: f64, far: f64) = "glOrtho"
+    fn enable(mode: u32) = "glEnable"
+    fn disable(mode: u32) = "glDisable"
+    fn blend(src: u32, dst: u32) = "glBlendFunc"
+    fn color(r: u8, g: u8, b: u8, a: u8) = "glColor4ub"
+    fn begin(mode: u32) = "glBegin"
+    fn end() = "glEnd"
+    fn point(x: f64, y: f64) = "glVertex2d"
+    fn uv(x: f64, y: f64) = "glTexCoord2d"
+    fn translate(x: f64, y: f64, z: f64) = "glTranslated"
+    fn rotate(angle: f64, x: f64, y: f64, z: f64) = "glRotated"
+    fn scale(x: f64, y: f64, z: f64) = "glScaled"
+    fn bind(target: u32, id: u32) = "glBindTexture"
+    fn param(target: u32, name: u32, value: i32) = "glTexParameteri"
+    fn upload(target: u32, level: i32, format: i32, w: i32, h: i32, border: i32, layout: u32, kind: u32, @ptr data: [u8]) = "glTexImage2D"
+}
+
+// Snap only the artwork. Simulation and projectile headings stay continuous.
+priv fn facing(angle: f64) -> f64 {
+    let sector: f64 = 0.39269908169872414
+    let bias: f64 = if angle < 0.0 { -0.5 } else { 0.5 }
+    (angle/sector+bias).to_i64().to_f64()*sector
+}
+
+priv fn projection(w: f64,h: f64) needs { Gl } {
+    Gl.viewport(0, 0, (2.0*w).to_i32(), (2.0*h).to_i32())
+    Gl.matrix(0x1701)
+    Gl.reset()
+    Gl.ortho(0.0, 2.0*w, 2.0*h, 0.0, -1.0, 1.0)
+    Gl.matrix(0x1700)
+    Gl.reset()
+}
+
+priv fn draw(w: f64, h: f64, x: f64, y: f64, zoom: f64, blocks: [Block], group: [Actor], shots: [Shot], time: f64, birds: [Flight],cached: bool) needs { Gl } {
+    projection(w,h)
+    let samples = prepare(group,w,h,zoom)
+    Gl.reset()
+    Gl.bind(0x0de1,1)
+    Gl.enable(0x0de1)
+    Gl.color(255,255,255,255)
+    let world = group[0].world
+    let tile: f64 = if world == 0 { 570.0 } else { 2048.0 }
+    let u = (x - w/zoom)/tile
+    let v = (y - h/zoom)/tile
+    let a = (x + w/zoom)/tile
+    let b = (y + h/zoom)/tile
+    Gl.begin(7)
+    Gl.uv(u,v)
+    Gl.point(0.0,0.0)
+    Gl.uv(a,v)
+    Gl.point(2.0*w,0.0)
+    Gl.uv(a,b)
+    Gl.point(2.0*w,2.0*h)
+    Gl.uv(u,b)
+    Gl.point(0.0,2.0*h)
+    Gl.end()
+    Gl.disable(0x0de1)
+    if cached && zoom <= 2.5 {
+        filtered_castle(w-x*zoom,h-y*zoom,zoom)
+    } else {
+        Gl.translate(w-x*zoom,h-y*zoom,0.0)
+        Gl.scale(zoom,zoom,1.0)
+        citadel(blocks,world)
+    }
+    if samples > 1.0 {
+        composite(group,w,h,x,y,zoom,samples)
+    } else {
+        for fallen in [true,false] {
+            for p in group {
+                if p.fallen != fallen { continue }
+                let px = (p.x-x)*zoom
+                let py = (p.y-y)*zoom
+                if px < -w-60.0*zoom || px > w+60.0*zoom || py < -h-60.0*zoom || py > h+60.0*zoom { continue }
+                Gl.reset()
+                Gl.translate(w+px,h+py,0.0)
+                Gl.scale(zoom,zoom,1.0)
+                character(p)
+            }
+        }
+    }
+    Gl.reset()
+    Gl.translate(w-x*zoom,h-y*zoom,0.0)
+    Gl.scale(zoom,zoom,1.0)
+    draw_supplies(group)
+    effects(shots,world)
+    draw_sky(birds,w,h,x,y,zoom,time,world)
+    health_display(group,w,h)
+
+}
+
+priv fn oval(x: f64, y: f64, rx: f64, ry: f64, c: u32) needs { Gl } {
+    let alpha: u8 = if c > 0xffffff { (c >> 24).to_u8() } else { 255 }
+    Gl.color((c >> 16).to_u8(), (c >> 8).to_u8(), c.to_u8(), alpha)
+    Gl.begin(6)
+    for i in 0..29 {
+        let a = i.to_f64()*6.283185307/28.0
+        Gl.point(x + rx*std.f64.cos(a), y + ry*std.f64.sin(a))
+    }
+    Gl.end()
+}
+
+priv fn limb(x: f64, y: f64, u: f64, v: f64, r: f64, c: u32) needs { Gl } {
+    let a = std.f64.atan2(v-y,u-x)
+    let s = r*std.f64.sin(a)
+    let t = r*std.f64.cos(a)
+    oval(x,y,r,r,c)
+    oval(u,v,r,r,c)
+    Gl.begin(7)
+    Gl.point(x+s,y-t)
+    Gl.point(x-s,y+t)
+    Gl.point(u-s,v+t)
+    Gl.point(u+s,v-t)
+    Gl.end()
+}
+
+
+priv fn uniform(s: Actor,view: f64) needs { Gl } {
+    Gl.rotate(view*57.295779513,0.0,0.0,1.0)
+    let step = 4.0*std.f64.sin(s.stride)
+    oval(-1.0,1.0,11.0,9.0,0x54233024)
+    oval(step,4.0,4.5,2.3,0x302723)
+    oval(-step,-4.0,4.5,2.3,0x302723)
+    oval(-2.0,0.0,7.0,9.0,0x302e25)
+    oval(-2.0,0.0,6.0,8.0,0x72744b)
+    limb(-7.0,-4.0,-7.0,4.0,2.8,0x443829)
+    limb(-7.0,-4.0,-7.0,4.0,2.0,0x948359)
+    limb(0.0,-6.0,10.0,-1.0,2.4,0x414730)
+    limb(0.0,6.0,5.0,2.0,2.6,0x4c543a)
+    oval(4.0,0.0,3.6,4.2,0xe5a768)
+    Gl.rotate((s.angle-view)*57.295779513,0.0,0.0,1.0)
+    Gl.translate(-s.recoil*17.0,0.0,0.0)
+    Gl.begin(7)
+    box(10.0,0.0,12.5,0.95,0x241e1b)
+    box(3.0,0.0,6.0,1.9,0x62381f)
+    box(8.0,0.0,8.0,1.3,0xb56732)
+    box(9.0,-0.7,7.0,0.35,0xe3a25e)
+    box(7.0,0.0,2.4,0.9,0x343232)
+    box(21.0,0.0,0.65,1.5,0x20232b)
+    box(18.0,-0.4,3.4,0.3,0x959897)
+    Gl.end()
+    oval(11.0,-1.0,1.7,1.3,0xffc185)
+    oval(5.0,1.5,1.6,1.3,0xf4aa69)
+    Gl.rotate((view-s.angle)*57.295779513,0.0,0.0,1.0)
+    Gl.translate(-1.6*std.f64.sin(view),-1.6*std.f64.cos(view),0.0)
+    helmet()
+}
+
+priv fn helmet() needs { Gl } {
+    oval(-1.0,0.0,6.7,6.9,0x272b20)
+    oval(-1.0,0.0,6.0,6.2,0x646d43)
+    oval(-1.8,-1.0,4.7,4.6,0x8f955a)
+    oval(-2.4,-2.6,2.8,1.8,0xafb676)
+}
+
+priv fn effects(shots: [Shot],world: u64) needs { Gl } {
+    for b in shots {
+        if b.beam {
+            let red = weapon_color(world,.Beam)
+            let dx = b.vx*b.length
+            let dy = b.vy*b.length
+            if b.charge > 0.0 {
+                limb(b.x,b.y,b.x+dx,b.y+dy,2.1,0xcc110d24)
+                limb(b.x,b.y,b.x+dx,b.y+dy,1.1,red)
+                oval(b.x,b.y,8.0-6.0*b.charge,8.0-6.0*b.charge,red)
+            } else {
+                let width = 0.92+0.08*std.f64.sin(b.charge*26.0)
+                limb(b.x,b.y,b.x+dx,b.y+dy,8.0*width,0x79000000 | red)
+                limb(b.x,b.y,b.x+dx,b.y+dy,5.3*width,0xc00d1222)
+                limb(b.x,b.y,b.x+dx,b.y+dy,4.0*width,red)
+                limb(b.x,b.y,b.x+dx,b.y+dy,1.8*width,0xfff7cb)
+            }
+        } else if b.blue {
+            plasma(b,weapon_color(world,weapon(world,b.owner)))
+        } else if b.flame > 0.0 {
+            let r = 6.0*std.f64.sqrt(b.flame/0.32)
+            oval(b.x,b.y,r*1.6,r*1.6,0x63ff350e)
+            oval(b.x,b.y-r*0.4,r,r*1.3,0xe62212)
+            oval(b.x+r*0.3,b.y-r*1.3,r*0.42,r,0xff3811)
+            oval(b.x,b.y,r*0.6,r*0.85,0xff9020)
+            oval(b.x,b.y+r*0.2,r*0.3,r*0.48,0xffed7a)
+        } else {
+            limb(b.x,b.y,b.x-b.vx*7.0,b.y-b.vy*7.0,1.1,0xffce54)
+            oval(b.x,b.y,1.4,1.4,0xffffdf)
+        }
+    }
+}
+
+
+
+
+
+
+
+
+priv fn character(p: Actor) needs { Gl } {
+    if p.flash > 0.0 && !p.fallen {
+        let radius = p.height*0.6+10.0-28.0*p.flash
+        Gl.begin(2)
+        paint(0xffde74)
+        for i in 0..32 {
+            let a = i.to_f64()*0.19634954
+            Gl.point(radius*std.f64.cos(a),radius*std.f64.sin(a))
+        }
+        Gl.end()
+    }
+    if p.world >= 5 && (p.kind == .Machine || p.kind == .Beast) { return frontier_enemy(p) }
+    if p.kind == .Beast { return beast(p) }
+    if afloat(p) { return rower(p) }
+    if p.fallen && p.kind != .Machine {
+        Gl.scale(1.4,1.4,1.0)
+        fallen_human(p)
+        return
+    }
+    let view = facing(p.angle)
+    if p.kind == .Walker {
+        let size = 1.6*p.height/58.0
+        Gl.scale(if std.f64.cos(view) < 0.0 { -size } else { size },size,1.0)
+        explorer(gait(p),std.f64.sin(view),std.f64.sqrt(std.f64.max(0.0,1.0-std.f64.sin(view)*std.f64.sin(view))))
+    } else if p.kind == .Soldier {
+        Gl.scale(p.height/18.0,p.height/18.0,1.0)
+        uniform(p,view)
+    } else {
+        Gl.scale(p.height/54.0,p.height/54.0,1.0)
+        machine(p,view)
+    }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

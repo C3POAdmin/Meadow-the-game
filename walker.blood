@@ -1,0 +1,86 @@
+namespace meadow
+
+priv fn explorer(phase: f64,front: f64,profile: f64) needs { Gl } {
+    let ink: u32 = 0x302638
+    let skin: u32 = 0xffbb7b
+    let step = std.f64.sin(phase)
+    let stride = std.f64.cos(phase)
+    let bob = 2.0 * (if stride < 0.0 { -stride } else { stride })
+    oval(-5.0,26.0,20.0,5.0,0x50233b25)
+    for i in 0..2 {
+        let side: f64 = if i == 0 { -1.0 } else { 1.0 }
+        let foot = side*(step*11.0*profile+front*5.0)
+        let lift = clamp(side*stride,0.0,1.0)*6.0-side*step*front*3.0
+        limb(-2.0,7.0-bob,foot,22.0-lift,4.0,ink)
+        limb(-2.0,7.0-bob,foot,22.0-lift,2.6,if i == 1 { 0x365685 } else { 0x253752 })
+        oval(foot+1.0,24.0-lift,5.5,3.0,ink)
+        oval(foot+2.0,23.0-lift,3.7,1.4,0xad5a36)
+    }
+    Gl.translate(0.0,-bob,0.0)
+    if front > 0.55 || front < -0.55 {
+        oval(0.0,1.0,11.0,11.0,ink)
+        oval(0.0,1.0,9.0,9.0,0x168898)
+        for arm in 0..2 {
+            let side: f64 = if arm == 0 { -1.0 } else { 1.0 }
+            let hand = side*11.0-step*profile*side*8.0
+            let reach = 7.0+step*side*front*5.0
+            limb(side*8.0,-2.0,hand,reach,4.0,ink)
+            limb(side*8.0,-2.0,hand,reach,2.7,0x35b6b6)
+            oval(hand,reach,2.8,2.8,skin)
+        }
+        if front < 0.0 {
+            oval(-profile*5.0,2.0,9.0,10.0,ink)
+            oval(-profile*5.0,2.0,7.5,8.0,0xe69a34)
+            oval(-profile*5.0,4.0,5.0,3.0,0xffd456)
+        }
+        oval(0.0,-11.0,14.0,13.0,ink)
+        if front > 0.0 {
+            oval(profile*4.0,-10.0,11.5,10.5,skin)
+            for eye in 0..2 {
+                let ex = profile*7.0+eye.to_f64()*9.0-4.5
+                oval(ex,-10.0,1.65,2.5,ink)
+                oval(ex+0.4,-11.0,0.55,0.7,0xffffff)
+            }
+            oval(profile*9.0,-6.5,2.4,1.6,0xed8357)
+        } else {
+            oval(-profile*3.0,-10.0,9.0,7.0,0x503337)
+        }
+        oval(0.0,-19.0,15.0,10.0,ink)
+        oval(0.0,-19.0,13.5,8.5,0xe33d2c)
+        oval(-2.0,-21.0,9.0,5.0,0xff6040)
+        if front > 0.0 {
+            oval(profile*8.0,-16.0,12.0,3.0,ink)
+            oval(profile*8.0,-17.0,11.5,2.5,0xff5333)
+        } else {
+            oval(-profile*6.0,-15.0,5.0,2.0,0x702b2b)
+        }
+        oval(0.0,-27.0,2.4,1.8,0xffbe48)
+        return
+    }
+    limb(1.0,-2.0,step*10.0+3.0,8.0,3.0,ink)
+    oval(step*10.0+3.0,8.0,3.0,3.0,skin)
+    oval(-10.0,1.0,7.0,10.0,ink)
+    oval(-10.0,1.0,5.5,8.0,0xe69a34)
+    oval(-12.0,-2.0,3.0,4.0,0xffd456)
+    oval(-1.0,2.0,10.0,11.0,ink)
+    oval(-1.0,1.0,8.0,9.0,0x168898)
+    limb(-5.0,-2.0,-step*10.0-3.0,7.0,4.0,ink)
+    limb(-5.0,-2.0,-step*10.0-3.0,7.0,2.7,0x35b6b6)
+    oval(-step*10.0-3.0,8.0,2.7,2.7,skin)
+    oval(0.0,-11.0,14.0,13.0,ink)
+    oval(4.0,-10.0,10.0,10.0,skin)
+    oval(13.0,-9.0+front*4.0,3.0,2.4,0xffad65)
+    oval(9.0,-11.0+front*4.0,1.55,2.6,ink)
+    oval(9.5,-12.0+front*4.0,0.55,0.7,0xffffff)
+    oval(5.0,-7.0,2.4,1.4,0xed8357)
+    oval(-6.0,-10.0,5.0,7.0,ink)
+    oval(-3.0,-8.0,3.0,3.0,skin)
+    oval(-1.0,-19.0,15.0,10.0,ink)
+    oval(-1.0,-19.0,13.5,8.5,0xe33d2c)
+    oval(-3.0,-21.0,9.0,5.0,0xff6040)
+    oval(9.0,-17.0+front*5.0,11.0,3.0,ink)
+    oval(9.0,-18.0+front*5.0,10.0,2.2,0xff5333)
+    oval(-2.0,-27.0,2.4,1.8,0xffbe48)
+}
+
+

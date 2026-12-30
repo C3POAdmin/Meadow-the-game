@@ -1,0 +1,127 @@
+namespace meadow
+
+priv fn terrain_color(world: u64,x: f64,y: f64,n: f64,fine: f64) -> u32 {
+    if world >= 5 { return frontier_ground(world,x,y,n,fine) }
+    if world == 3 {
+        let dune = std.f64.sin(0.024543692606*y+4.0*n+0.9*std.f64.sin(x*0.024543692606))
+        if fine > 0.93 { return 0xf9d78a }
+        if dune > 0.94 { return 0xffcf76 }
+        if dune > 0.6 { return 0xf2af52 }
+        if dune < -0.86 { return 0xc97239 }
+        if n > 0.57 { return 0xe99746 }
+        return 0xde893d
+    }
+    if world == 4 {
+        let veins = std.f64.abs(n-0.49)
+        if veins < 0.009 { return 0xac73ee }
+        if veins < 0.025 { return 0x783ab3 }
+        if fine > 0.94 { return 0x74e9f5 }
+        if n < 0.37 { return 0x271947 }
+        if n > 0.62 { return 0x693897 }
+        return 0x462569
+    }
+    let edge = shore(x,y)
+    if world == 2 {
+        if edge > 0.18 { return if n < 0.48 { 0x4fa469 } else { 0x78bb69 } }
+        if edge >= 0.0 { return 0xffdc9a }
+        if edge > -0.055 { return 0xc3fff4 }
+        if edge > -0.26 { return 0x42d6cd }
+        if fine > 0.7 && std.f64.sin(y*0.39883500485+n*22.0) > 0.89 { return 0x68d6e7 }
+        if n > 0.58 { return 0x118bb7 }
+        if n < 0.37 { return 0x10558a }
+        return 0x1074a5
+    }
+    if edge >= 0.0 {
+        if edge < 0.065 { return 0x25182a }
+        return if n < 0.5 { 0x54343c } else { 0x67414a }
+    }
+    let d = crossing(x,y)
+    if d <= 48.0 {
+        if d > 42.0 { return 0x271e2b }
+        if d > 38.0 { return 0xffb955 }
+        let plank = if axis_distance(x) < 49.0 || axis_distance(x) > 975.0 { y } else { x }
+        if std.f64.abs(plank).to_u64()%16 < 2 { return 0x452737 }
+        return if fine < 0.44 { 0x99534a } else { 0xb96d52 }
+    }
+    if n < 0.34 { return 0x9f1e24 }
+    if n > 0.62 { return 0xff7c19 }
+    if std.f64.abs(n-0.52) < 0.02 { return 0xffca45 }
+    0xe93e15
+}
+
+priv fn landscape(world: u64) needs { Gl } {
+    if world == 0 { return grass() }
+    let pixels = Vec.filled<u8>(4194304,255)
+    for row in 0..1024 {
+        for col in 0..1024 {
+            let a = col.to_u32()
+            let b = row.to_u32()
+            let fine = noise(a,b,4)
+            let n = 0.54*noise(a,b,128)+0.26*noise(a,b,32)+0.13*noise(a,b,16)+0.07*fine
+            let c = terrain_color(world,col.to_f64()*2.0+1.0,row.to_f64()*2.0+1.0,n,fine)
+            dab(mut pixels,col,row,c)
+        }
+    }
+    terrain_texture(1,move pixels)
+}
+
+// Each keep uses the same solid walls and open gates as projectile tracing.
+priv fn citadel(blocks: [Block],world: u64) needs { Gl } {
+    if world == 0 { return castle(blocks) }
+    let trim: u32 = if world >= 5 { hue(world) } else if world == 1 { 0xff8626 } else if world == 2 { 0x239fbe } else if world == 3 { 0xffdc85 } else { 0x5cfad9 }
+    Gl.begin(7)
+    for b in blocks {
+        box(b.x+6.0,b.y+9.0,b.rx,b.ry,0x49201032)
+        if b.feature == .Turret && !living_keep(world) {
+            box(b.x,b.y,b.rx,b.ry,0x221c33)
+            box(b.x,b.y,b.rx-3.0,b.ry-3.0,trim)
+            box(b.x,b.y,b.rx-6.0,b.ry-6.0,masonry(world))
+        }
+    }
+    Gl.end()
+    curtains(blocks,world,trim)
+    for b in blocks {
+        if b.feature == .Spur { reinforcement(b,world,trim) }
+        if b.feature == .Store { warehouse(b,world,trim) }
+        if b.feature != .Turret && b.feature != .Core { continue }
+        if living_keep(world) {
+            oval(b.x,b.y,b.rx,b.ry,0x18152b)
+            oval(b.x,b.y,b.rx-3.0,b.ry-3.0,masonry(world))
+        } else if b.feature == .Turret {
+            Gl.begin(7)
+            box(b.x,b.y,23.0,23.0,masonry(world))
+            Gl.end()
+        }
+        let r = b.rx
+        if world >= 5 { frontier_tower(b,world) }
+        else if world == 2 {
+            oval(b.x,b.y,r*0.84,r*0.84,0x154a72)
+            oval(b.x,b.y,r*0.7,r*0.7,trim)
+            oval(b.x-r*0.18,b.y-r*0.2,r*0.41,r*0.41,0x69e5ee)
+            oval(b.x,b.y,4.0,4.0,0xffea9c)
+        } else if world == 3 {
+            Gl.begin(7)
+            for i in 0..5 {
+                let a = r*(0.8-i.to_f64()*0.14)
+                box(b.x,b.y,a,a,if i%2 == 0 { trim } else { 0xd58539 })
+            }
+            Gl.end()
+        } else {
+            Gl.begin(7)
+            for i in 0..2 {
+                let a = if i == 0 { r*0.86 } else { r*0.65 }
+                paint(if i == 0 { trim } else { hue(world) })
+                Gl.point(b.x-a,b.y)
+                Gl.point(b.x,b.y-a)
+                Gl.point(b.x+a,b.y)
+                Gl.point(b.x,b.y+a)
+            }
+            Gl.end()
+            oval(b.x,b.y,r*0.21,r*0.47,if world == 1 { 0xffedab } else { 0x301449 })
+        }
+    }
+}
+
+
+
+

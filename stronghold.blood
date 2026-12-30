@@ -1,0 +1,171 @@
+namespace meadow
+
+@derive(Copy, Eq) priv enum Feature { Classic, Curtain, Turret, Spur, Store, Core }
+
+priv fn living_keep(id: u64) -> bool {
+    id == 4 || id == 6 || id == 8 || id == 11 || id == 14 || id == 16 || id == 19 || id == 22
+}
+
+priv fn foundry(id: u64) -> bool {
+    id == 7 || id == 12 || id == 17 || id == 18 || id == 20 || id == 23 || id == 24
+}
+
+// Samples of the same perimeter form both the collision hull and the wall artwork.
+priv fn perimeter(id: u64,i: u64) -> (f64,f64) {
+    let a = i.to_f64()*0.09817477042468
+    let lobes = (3+id%5).to_f64()
+    let wave = std.f64.sin(a*lobes+id.to_f64())
+    let fluting = if foundry(id) { std.f64.abs(wave)*2.0-1.0 } else { wave }
+    let relief = (8.0+depth(id).to_f64()*4.0)*fluting
+    let x = (336.0+(id%4).to_f64()*12.0+relief)*std.f64.cos(a)
+    let y = (238.0+(id%3).to_f64()*6.0+relief)*std.f64.sin(a)
+    (x,y)
+}
+
+priv fn stronghold(id: u64) -> Vec<Block> {
+    if id == 0 { return fortress() }
+    let parts: Vec<Block> = []
+    let tier = depth(id)
+    let gates = 1+(id+1)%3
+    for i in 0..64 {
+        let side = ((i+8)/16+4-id%4)%4
+        let distance = std.f64.abs(((i+8)%16).to_f64()-8.0)
+        let gate = side == 0 || (gates >= 2 && side == 2) || (gates == 3 && side == 1)
+        if gate && distance < 3.0 { continue }
+        let (x,y) = perimeter(id,i)
+        let turret = (gate && distance == 3.0) || distance == 8.0 || (!gate && distance == 0.0)
+        let r: f64 = if turret { 29.0 } else { 21.0 }
+        parts.push(Block { feature: if turret { .Turret } else { .Curtain }, x: x, y: y, rx: r, ry: r })
+    }
+    for i in 0..(tier*2) {
+        let k = ((i%4)*16+6+4*(i/4)+id%2*32)%64
+        let (x,y) = perimeter(id,k)
+        let a = k.to_f64()*0.09817477042468
+        let reach = 28.0+4.0*tier.to_f64()
+        parts.push(Block { feature: .Spur, x: x+reach*std.f64.cos(a), y: y+reach*std.f64.sin(a), rx: 23.0, ry: 23.0 })
+    }
+    for i in 0..tier {
+        let quadrant = (id+i)%4
+        let sx: f64 = if quadrant == 0 || quadrant == 3 { 1.0 } else { -1.0 }
+        let sy: f64 = if quadrant < 2 { 1.0 } else { -1.0 }
+        let x = sx*(148.0+((id+i)%3).to_f64()*17.0)
+        let y = sy*(105.0+((id+i)%2).to_f64()*17.0)
+        parts.push(Block { feature: .Store, x: x, y: y, rx: 55.0, ry: 34.0 })
+        if i+1 < tier {
+            parts.push(Block { feature: .Core, x: sx*66.0, y: y, rx: 22.0, ry: 22.0 })
+        }
+    }
+    parts
+}
+
+priv fn masonry(id: u64) -> u32 {
+    match id {
+        1 => 0x552935, 2 => 0xe5ead5, 3 => 0xb45a35, 4 => 0x542070,
+        5 => 0x518caa, 6 => 0x416326, 7 => 0x945942, 8 => 0x993c61,
+        9 => 0x766532, 10 => 0x305987, 11 => 0x963775, 12 => 0x515e71,
+        13 => 0x752928, 14 => 0x1f645e, 15 => 0x5c629d, 16 => 0x433268,
+        17 => 0x286077, 18 => 0x804431, 19 => 0x69275f, 20 => 0x415957,
+        21 => 0x904629, 22 => 0x332555, 23 => 0x224681, _ => 0x827563
+    }
+}
+
+priv fn curtains(parts: [Block],id: u64,trim: u32) needs { Gl } {
+    let count: u64 = 0
+    for b in parts {
+        if b.feature != .Curtain && b.feature != .Turret { break }
+        count += 1
+    }
+    for layer in 0..5 {
+        let radius: f64 = if layer == 0 { 21.0 } else if layer == 1 { 18.0 } else if layer == 2 { 14.0 } else if layer == 3 { 8.0 } else { 2.0 }
+        let c: u32 = if layer == 0 { 0x16152a } else if layer == 1 || layer == 4 { trim } else if layer == 2 { masonry(id) } else { 0x26253e }
+        for i in 0..count {
+            let a = parts[i]
+            let b = parts[(i+1)%count]
+            if std.f64.hypot(a.x-b.x,a.y-b.y) < 84.0 { limb(a.x,a.y,b.x,b.y,radius,c) }
+        }
+    }
+    for b in parts {
+        if b.feature != .Curtain { continue }
+        if living_keep(id) {
+            oval(b.x,b.y,13.0,10.0,masonry(id))
+            oval(b.x-2.0,b.y-2.0,7.0,5.0,trim)
+            oval(b.x-4.0,b.y-4.0,2.0,1.5,0xffffff)
+        } else {
+            Gl.begin(7)
+            box(b.x,b.y,10.0,10.0,0x171c31)
+            box(b.x,b.y-1.0,8.0,8.0,masonry(id))
+            box(b.x,b.y-7.0,8.0,1.0,0xccffffff)
+            box(b.x,b.y,5.0,2.0,trim)
+            Gl.end()
+        }
+    }
+}
+
+// Ribbed pods replace the freight bays in living castles.
+priv fn warehouse(b: Block,id: u64,trim: u32) needs { Gl } {
+    let organic = living_keep(id)
+    let x = b.x
+    let y = b.y
+    if organic {
+        limb(x-22.0,y,x+22.0,y,34.0,0x17132d)
+        limb(x-22.0,y-2.0,x+22.0,y-2.0,29.0,masonry(id))
+    } else {
+        Gl.begin(7)
+        box(x,y,55.0,34.0,0x101728)
+        box(x,y-2.0,52.0,29.0,masonry(id))
+        box(x,y-24.0,52.0,3.0,trim)
+        box(x,y+22.0,52.0,4.0,0x212439)
+        for i in 0..8 { box(x-42.0+12.0*i.to_f64(),y+22.0,3.0,2.0,trim) }
+        Gl.end()
+    }
+    for i in 0..3 {
+        let u = x+(i.to_f64()-1.0)*31.0
+        if organic {
+            oval(u,y,14.0,24.0,0x281537)
+            oval(u,y-2.0,12.0,19.0,trim)
+            oval(u+2.0,y-1.0,8.0,15.0,masonry(id))
+            oval(u-2.0,y-7.0,4.0,6.0,0xfff7e7)
+        } else {
+            Gl.begin(7)
+            box(u,y,14.0,18.0,0x19192d)
+            box(u,y-2.0,12.0,14.0,if foundry(id) { 0x70849a } else { 0xad774b })
+            box(u,y-14.0,12.0,2.0,0xc0ffffff)
+            for j in 0..2 { box(u-7.0+14.0*j.to_f64(),y-1.0,2.0,15.0,0x303549) }
+            box(u,y+4.0,4.0,3.0,trim)
+            Gl.end()
+        }
+    }
+}
+
+priv fn reinforcement(b: Block,id: u64,trim: u32) needs { Gl } {
+    let x = b.x
+    let y = b.y
+    let a = std.f64.atan2(y,x)
+    let u = std.f64.cos(a)
+    let v = std.f64.sin(a)
+    let r = 28.0+4.0*depth(id).to_f64()
+    limb(x-r*u,y-r*v,x,y,20.0,0x15162a)
+    limb(x-r*u,y-r*v,x,y,16.0,masonry(id))
+    if living_keep(id) {
+        for i in 0..(2+depth(id)) {
+            let t = a-1.0+2.0*i.to_f64()/(1+depth(id)).to_f64()
+            let dx = std.f64.cos(t)
+            let dy = std.f64.sin(t)
+            limb(x,y,x+17.0*dx,y+17.0*dy,5.0,trim)
+            oval(x+17.0*dx,y+17.0*dy,3.0,3.0,0xffead2)
+        }
+        oval(x,y,9.0,9.0,0x351f47)
+        oval(x,y,4.0,7.0,trim)
+    } else {
+        let metal = foundry(id)
+        for i in 0..(2+depth(id)) {
+            let d = r*i.to_f64()/(2+depth(id)).to_f64()
+            let w = 10.0+d*0.22
+            let px = x-u*d
+            let py = y-v*d
+            limb(px-v*w,py+u*w,px+v*w,py-u*w,3.0,if metal { 0xb6c7da } else { trim })
+        }
+        oval(x,y,10.0,10.0,0x1c2237)
+        oval(x,y,6.0,6.0,trim)
+    }
+}

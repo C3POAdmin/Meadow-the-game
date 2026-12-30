@@ -1,0 +1,107 @@
+namespace meadow
+
+// All masonry shares one quad batch. Coordinates are in ground units.
+priv fn paint(c: u32) needs { Gl } {
+    let alpha: u8 = if c > 0xffffff { (c >> 24).to_u8() } else { 255 }
+    Gl.color((c >> 16).to_u8(), (c >> 8).to_u8(), c.to_u8(), alpha)
+}
+
+priv fn box(x: f64,y: f64,w: f64,h: f64,c: u32) needs { Gl } {
+    paint(c)
+    Gl.point(x-w,y-h)
+    Gl.point(x+w,y-h)
+    Gl.point(x+w,y+h)
+    Gl.point(x-w,y+h)
+}
+
+priv fn stone(x: f64,y: f64,w: f64,h: f64) needs { Gl } {
+    box(x,y,w,h,0x49414a)
+    box(x,y-1.0,w-1.0,h-1.0,0x94867c)
+    box(x,y-2.0,w-1.0,h-2.0,0xe4d5b7)
+    box(x+0.5,y-1.0,w-1.5,h-2.5,0xc4b9a8)
+}
+
+priv fn rampart(b: Block) needs { Gl } {
+    box(b.x,b.y,b.rx,b.ry,0x423d46)
+    box(b.x,b.y-2.0,b.rx-1.0,b.ry-2.0,0x776f70)
+    let horizontal = b.rx > b.ry
+    let count: u64 = if horizontal { 16 } else { 10 }
+    let step = (if horizontal { b.rx } else { b.ry })*2.0/count.to_f64()
+    for i in 0..count {
+        let d = (i.to_f64()+0.5)*step
+        let tint: u32 = if i%3 == 0 { 0xaba198 } else { 0x99928e }
+        if horizontal {
+            let x = b.x-b.rx+d
+            box(x,b.y,step*0.5-0.5,8.0,tint)
+            stone(x,b.y-11.0,6.0,5.0)
+            stone(x,b.y+11.0,6.0,5.0)
+        } else {
+            let y = b.y-b.ry+d
+            box(b.x,y,8.0,step*0.5-0.5,tint)
+            stone(b.x-11.0,y,5.0,6.0)
+            stone(b.x+11.0,y,5.0,6.0)
+        }
+    }
+}
+
+priv fn tower(b: Block) needs { Gl } {
+    let x = b.x
+    let y = b.y
+    let r = b.rx
+    box(x,y,r,r,0x39333a)
+    box(x,y-2.0,r-2.0,r-2.0,0x877873)
+    box(x,y-3.0,r-5.0,r-6.0,0x534d54)
+    let count: u64 = if r > 30.0 { 5 } else { 4 }
+    let step = (2.0*r-12.0)/(count-1).to_f64()
+    for i in 0..count {
+        let d = 6.0-r+i.to_f64()*step
+        stone(x+d,y-r+6.0,6.0,6.0)
+        stone(x+d,y+r-6.0,6.0,6.0)
+        if i > 0 && i+1 < count {
+            stone(x-r+6.0,y+d,6.0,6.0)
+            stone(x+r-6.0,y+d,6.0,6.0)
+        }
+    }
+    // Four pitched slate roof faces, lit from the northwest.
+    let roof = r-12.0
+    for i in 0..4 {
+        let a: f64 = if i < 2 { -1.0 } else { 1.0 }
+        let d: f64 = if i == 0 || i == 3 { -1.0 } else { 1.0 }
+        paint(if i == 0 { 0x748fa3 } else if i == 1 { 0x536f89 } else if i == 2 { 0x30435e } else { 0x415777 })
+        Gl.point(x+a*roof,y+d*roof)
+        Gl.point(x+d*roof,y-a*roof)
+        Gl.point(x-2.0,y-6.0)
+        Gl.point(x-2.0,y-6.0)
+    }
+    box(x-2.0,y-6.0,3.0,3.0,0xecba5a)
+    if r > 30.0 {
+        box(x-2.0,y-17.0,1.3,12.0,0x392f36)
+        box(x-2.0,y-30.0,2.0,2.0,0xffd578)
+        paint(0xc23035)
+        Gl.point(x,y-29.0)
+        Gl.point(x+23.0,y-24.0)
+        Gl.point(x,y-18.0)
+        Gl.point(x,y-18.0)
+        box(x+3.0,y-24.0,1.5,4.0,0xffcb61)
+    }
+}
+
+priv fn castle(blocks: [Block]) needs { Gl } {
+    Gl.begin(7)
+    for side in 0..2 {
+        let s: f64 = if side == 0 { -1.0 } else { 1.0 }
+        for i in 0..8 {
+            let d = i.to_f64()*20.0-70.0
+            for j in 0..4 {
+                let q = j.to_f64()*16.0-24.0
+                let c: u32 = if (i+j)%3 == 0 { 0xc0ccac7c } else { 0xb8daba88 }
+                box(d,s*300.0+q,9.7,7.7,c)
+                box(s*400.0+q,d,7.7,9.7,c)
+            }
+        }
+    }
+    for b in blocks { box(b.x+7.0,b.y+10.0,b.rx,b.ry,0x5523332b) }
+    for b in blocks { if b.rx != b.ry { rampart(b) } }
+    for b in blocks { if b.rx == b.ry { tower(b) } }
+    Gl.end()
+}

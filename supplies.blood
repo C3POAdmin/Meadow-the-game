@@ -1,0 +1,119 @@
+namespace meadow
+
+@derive(Copy, Eq) priv enum Supply { Empty, Shield, Medical }
+
+priv fn loot(world: u64,chance: f64,medical: f64) -> Supply {
+    let tier = depth(world).to_f64()
+    if chance >= 0.18+0.025*tier { return .Empty }
+    if medical < 0.25+0.01*tier { .Medical } else { .Shield }
+}
+
+// Cinder's bridges run along the nearest multiple of 1024 on either axis.
+priv fn bridge_axis(v: f64) -> f64 {
+    let n = ((std.f64.abs(v)+512.0)/1024.0).to_u64().to_f64()
+    if v < 0.0 { -n*1024.0 } else { n*1024.0 }
+}
+
+priv fn supply_color(kind: Supply) -> u32 {
+    if kind == .Medical { 0x60f599 } else { 0x55baff }
+}
+
+priv fn place_supply(mut e: Actor,blocks: [Block],player_x: f64) {
+    let side: f64 = if player_x < e.x { -1.0 } else { 1.0 }
+    let span = 35.0+0.62*e.height
+    // Prefer a sideways hop. Try both sides before looking around obstacles.
+    for i in 0..24 {
+        let a = (i/2).to_f64()*0.2617993878
+        let sign = if i%2 == 0 { side } else { -side }
+        let x = e.x+sign*span*std.f64.cos(a)
+        let y = e.y+sign*span*std.f64.sin(a)
+        if e.world == 1 {
+            let u = bridge_axis(e.x)
+            let v = bridge_axis(e.y)
+            if std.f64.abs(e.x-u) < std.f64.abs(e.y-v) {
+                x = u
+                y = e.y+sign*span
+            } else { y = v }
+        }
+        if std.f64.abs(x) > 6980.0 || std.f64.abs(y) > 4980.0 { continue }
+        if std.f64.hypot(x-e.x,y-e.y) < span-0.01 { continue }
+        if trace(blocks,x,y,0.0,0.0,17.0) <= 1.0 { continue }
+        e.drop_x = x
+        e.drop_y = y
+        return
+    }
+    e.drop_x = e.x+side*span
+    e.drop_y = e.y
+}
+
+priv fn flight_time() -> f64 { 0.52 }
+
+priv fn arc(e: Actor,t: f64) -> (f64,f64) {
+    (e.x+(e.drop_x-e.x)*t,e.y+(e.drop_y-e.y)*t-112.0*t*(1.0-t))
+}
+
+priv fn collect(mut p: Actor,mut e: Actor) {
+    if !e.fallen || e.drop == .Empty || p.fallen || p.kind != .Soldier || e.drop_age < flight_time() { return }
+    if std.f64.hypot(e.drop_x-p.x,e.drop_y-p.y) > 25.0 { return }
+    let tier = depth(p.world)
+    if e.drop == .Medical {
+        if p.hp >= 100 { return }
+        p.hp = std.num.min(100,p.hp+15+tier)
+    } else {
+        if p.shield >= 100 { return }
+        p.shield = std.num.min(100,p.shield+12+tier)
+    }
+    e.drop = .Empty
+}
+
+// Two antialiased icons in the unused strip beside the shuttle sprite.
+priv fn supply_cells(mut pixels: Vec<u8>) {
+    for icon in 0..2 {
+        for row in 0..48 {
+            for col in 0..48 {
+                let x = std.f64.abs(col.to_f64()-23.5)
+                let y = 23.5-row.to_f64()
+                let d = std.f64.hypot(x,y)
+                let edge = clamp(21.5-d,0.0,1.0)
+                if edge == 0.0 { continue }
+                let color: u32 = supply_color(if icon == 0 { .Shield } else { .Medical })
+                if d < 18.0 { color = 0x10263d }
+                if icon == 0 {
+                    if x < 11.0 && y > -12.0+x*0.3 && y < 13.0-x*0.84 {
+                        color = if x < 7.0 && y > -8.0+x*0.3 && y < 8.0-x*0.84 { 0x2284eb } else { supply_color(.Shield) }
+                    }
+                } else if x < 11.0 && std.f64.abs(y) < 11.0 && (x < 4.0 || std.f64.abs(y) < 4.0) { color = supply_color(.Medical) }
+                let i = 4*(row*2048+1728+48*icon+col)
+                pixels[i] = (color >> 16).to_u8()
+                pixels[i+1] = (color >> 8).to_u8()
+                pixels[i+2] = color.to_u8()
+                pixels[i+3] = (255.0*edge).to_u8()
+            }
+        }
+    }
+}
+
+priv fn draw_supplies(group: [Actor]) needs { Gl } {
+    for e in group {
+        if e.drop == .Empty || e.drop_age < flight_time() { continue }
+        let cycles = (e.drop_age-flight_time())/1.65
+        let phase = cycles-cycles.to_u64().to_f64()
+        disc(e.drop_x,e.drop_y,15.0+6.0*phase,supply_color(e.drop),0.52*(1.0-phase),6)
+    }
+    Gl.bind(0x0de1,2)
+    Gl.enable(0x0de1)
+    Gl.color(255,255,255,255)
+    Gl.begin(7)
+    for e in group {
+        if !e.fallen || e.drop == .Empty { continue }
+        let t = std.f64.min(1.0,e.drop_age/flight_time())
+        let (x,y) = arc(e,t)
+        let r = 10.0+6.0*t
+        let u: f64 = if e.drop == .Shield || t < 0.5 { 1728.0 } else { 1776.0 }
+        patch(x-r,y-r,2.0*r,2.0*r,u/2048.0,0.0,48.0/2048.0,48.0/1024.0)
+    }
+    Gl.end()
+    Gl.disable(0x0de1)
+}
+
+

@@ -1,0 +1,124 @@
+namespace meadow
+
+priv fn focus(nodes: [Node],x: f64,y: f64) -> u64 {
+    let best = x*x+y*y
+    let id: u64 = 0
+    for i in 1..world_count() {
+        let dx = nodes[i].x-x
+        let dy = nodes[i].y-y
+        if dx*dx+dy*dy < best {
+            best = dx*dx+dy*dy
+            id = i
+        }
+    }
+    id
+}
+
+// Render and movement sample the same repeating archipelago.
+priv fn axis_distance(x: f64) -> f64 {
+    let a = std.f64.abs(x)
+    let t = a-(a/2048.0).to_u64().to_f64()*2048.0
+    std.f64.min(t,2048.0-t)
+}
+
+priv fn shore(x: f64,y: f64) -> f64 {
+    let a = axis_distance(x)
+    let b = axis_distance(y)
+    let u = 1024.0-a
+    let v = 1024.0-b
+    let main_isle = 1.0-a*a/384400.0-b*b/250000.0
+    let east = 1.0-u*u/44100.0-b*b/25600.0
+    let south = 1.0-a*a/28900.0-v*v/52900.0
+    let corner = 1.0-u*u/72900.0-v*v/62500.0
+    let k = 6.283185307179586/2048.0
+    std.f64.max(std.f64.max(main_isle,east),std.f64.max(south,corner))+0.063*std.f64.sin(k*(13.0*x+8.0*y))*std.f64.cos(k*(10.0*y-7.0*x))
+}
+
+priv fn crossing(x: f64,y: f64) -> f64 {
+    let a = axis_distance(x)
+    let b = axis_distance(y)
+    std.f64.min(std.f64.min(a,1024.0-a),std.f64.min(b,1024.0-b))
+}
+
+priv fn bridge(x: f64,y: f64) -> bool {
+    crossing(x,y) <= 48.0 && shore(x,y) < 0.0
+}
+
+priv fn afloat(p: Actor) -> bool {
+    p.world == 2 && (p.kind == .Soldier || p.kind == .Walker) && shore(p.x,p.y) < 0.0
+}
+
+priv fn passable(p: Actor,x: f64,y: f64) -> bool {
+    if p.world == 1 && (p.kind == .Soldier || p.kind == .Walker) { return crossing(x,y) <= 40.0 || shore(x,y) >= 0.0 }
+    if p.world == 1 && p.kind == .Beast { return shore(x,y) < 0.0 }
+    if p.world == 2 && p.kind == .Beast { return shore(x,y) < -0.22 }
+    true
+}
+
+priv fn sees(e: Actor,p: Actor,blocks: [Block]) -> bool {
+    if e.kind != .Machine && e.kind != .Beast { return false }
+    if p.kind != .Soldier || p.fallen || (e.world == 1 && !bridge(p.x,p.y)) { return false }
+    let dx = p.x-e.x
+    let dy = p.y-e.y
+    dx*dx+dy*dy <= 460.0*460.0 && trace(blocks,e.x,e.y,dx,dy,4.0) > 1.0
+}
+
+priv fn inhabitants(world: u64,blocks: [Block],mut rng: std.rand.Rng) -> Vec<Actor> {
+    let p = actor(.Soldier,0.0,0.0,0.0)
+    p.world = world
+    residents(move p,blocks,mut rng)
+}
+
+priv fn residents(move player: Actor,blocks: [Block],mut rng: std.rand.Rng) -> Vec<Actor> {
+    let world = player.world
+    let group: Vec<Actor> = [move player]
+    let mechanical = world >= 5 && rng.unit() < 0.5
+    for _ in 0..2000 {
+        if group.len() >= population(world) { break }
+        let x = rng.range_f64(-1900.0,1900.0)
+        let y = rng.range_f64(-1350.0,1350.0)
+        if std.f64.abs(x) < 490.0 && std.f64.abs(y) < 390.0 { continue }
+        let kind: Kind = if group.len() <= 21 { .Walker } else if world == 0 || mechanical { .Machine } else { .Beast }
+        let e = actor(kind,x,y,rng.unit()*6.2831853)
+        e.world = world
+        if kind == .Machine || kind == .Beast { e.hp = monster_hp(world) }
+        if kind == .Beast {
+            e.height = if world == 1 { 19.0 } else if world == 2 { 64.0 } else { 38.0 }
+        }
+        if world >= 5 && kind != .Walker { e.height = 30.0+depth(world).to_f64()*3.5 }
+        if trace(blocks,x,y,0.0,0.0,e.height*0.5) <= 1.0 { continue }
+        if !passable(e,x,y) || !clear_path(group,group.len(),e,0.0,0.0) { continue }
+        e.cooldown = (1.0+rng.unit()*4.0)/fire_rate(world)
+        group.push(e)
+    }
+    group
+}
+
+
+
+// Park only residents. The rifleman travels with his current health and pose.
+priv fn travel_to(mut group: Vec<Actor>,mut saved: Vec<Vec<Actor>>,world: u64,blocks: [Block],mut rng: std.rand.Rng) {
+    let .Some(player) = group.try_remove(0) else { return }
+    for i in 0..group.len() { group[i].recent = 0.0
+        group[i].remaining = 0 }
+    saved[player.world] = std.mem.take(mut group)
+    player.world = world
+    player.x = 0.0
+    player.y = 0.0
+    group = std.mem.take(mut saved[world])
+    if group.is_empty() {
+        group = residents(move player,blocks,mut rng)
+    } else {
+        group.push(move player)
+        let i = group.len()-1
+        while i > 0 {
+            group.swap(i,i-1)
+            i -= 1
+        }
+    }
+}
+
+
+
+
+

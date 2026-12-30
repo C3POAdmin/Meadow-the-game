@@ -1,0 +1,188 @@
+namespace meadow
+
+// Transparent scratch texture. Use wider cells on the inner worlds for sea creatures.
+priv fn atlas() needs { Gl } {
+    Gl.bind(0x0de1,2)
+    Gl.param(0x0de1,0x2801,0x2601)
+    Gl.param(0x0de1,0x2800,0x2601)
+    let blank = Vec.filled<u8>(2048*1024*4,0)
+    bird_cells(mut blank)
+    ship_cell(mut blank)
+    supply_cells(mut blank)
+    Gl.upload(0x0de1,0,0x1908,2048,1024,0,0x1908,0x1401,blank)
+    Gl.bind(0x0de1,1)
+}
+
+priv fn patch(x: f64,y: f64,w: f64,h: f64,u: f64,v: f64,du: f64,dv: f64) needs { Gl } {
+    Gl.uv(u,v+dv)
+    Gl.point(x,y)
+    Gl.uv(u+du,v+dv)
+    Gl.point(x+w,y)
+    Gl.uv(u+du,v)
+    Gl.point(x+w,y+h)
+    Gl.uv(u,v)
+    Gl.point(x,y+h)
+}
+
+// Use the back buffer before drawing the terrain. Each reduction averages
+// four texels, leaving the final linear lookup free for subpixel movement.
+priv fn atlas_columns(count: u64) -> u64 { if count <= 80 { 10 } else { 12 } }
+
+priv fn cell_width(columns: u64) -> f64 { if columns == 10 { 128.0 } else { 104.0 } }
+
+priv fn prepare(group: [Actor],w: f64,h: f64,zoom: f64) -> f64 needs { Gl } {
+    if zoom > 0.85 || w < 640.0 || h < 448.0 || group.len() > 96 { return 1.0 }
+    let alpha: i32 = 0
+    Gl.integer(0x0d55,mut alpha)
+    if alpha == 0 { return 1.0 }
+    let columns = atlas_columns(group.len())
+    let cell = cell_width(columns)
+    let samples: f64 = if zoom <= 0.425 { 4.0 } else { 2.0 }
+    Gl.clear(0x4000)
+    for i in 0..group.len() {
+        Gl.reset()
+        Gl.translate((i%columns).to_f64()*cell+0.5*cell,2.0*h-(i/columns).to_f64()*112.0-56.0,0.0)
+        Gl.scale(zoom*samples,zoom*samples,1.0)
+        character(group[i])
+    }
+    Gl.bind(0x0de1,2)
+    let width = columns.to_f64()*cell
+    Gl.copy(0x0de1,0,0,0,0,0,width.to_i32(),896)
+    Gl.reset()
+    Gl.disable(0x0be2)
+    Gl.enable(0x0de1)
+    Gl.color(255,255,255,255)
+
+    let height: f64 = 896.0
+    let factor = samples
+    while factor > 1.0 {
+        Gl.begin(7)
+        patch(0.0,2.0*h-height*0.5,width*0.5,height*0.5,0.0,0.0,width/2048.0,height/1024.0)
+        Gl.end()
+        width *= 0.5
+        height *= 0.5
+        Gl.copy(0x0de1,0,0,0,0,0,width.to_i32(),height.to_i32())
+        factor *= 0.5
+    }
+    Gl.enable(0x0be2)
+    Gl.disable(0x0de1)
+    samples
+}
+
+priv fn composite(group: [Actor],w: f64,h: f64,x: f64,y: f64,zoom: f64,samples: f64) needs { Gl } {
+    Gl.reset()
+    Gl.bind(0x0de1,2)
+    Gl.enable(0x0de1)
+    Gl.blend(1,0x0303)
+    Gl.color(255,255,255,255)
+    let columns = atlas_columns(group.len())
+    let cw = cell_width(columns)/samples
+    let ch = 112.0/samples
+    Gl.begin(7)
+    for fallen in [true,false] {
+        for i in 0..group.len() {
+            if group[i].fallen != fallen { continue }
+            let px = w+(group[i].x-x)*zoom
+            let py = h+(group[i].y-y)*zoom
+            let u = (i%columns).to_f64()*cw
+            let v = (i/columns).to_f64()*ch
+            patch(px-cw*0.5+1.0,py-ch*0.5+1.0,cw-2.0,ch-2.0,(u+1.0)/2048.0,(v+1.0)/1024.0,(cw-2.0)/2048.0,(ch-2.0)/1024.0)
+        }
+    }
+    Gl.end()
+    Gl.blend(0x0302,0x0303)
+    Gl.disable(0x0de1)
+}
+
+// Bake static scenery at twice world resolution in four tiles. The transparent
+// border keeps texture seams out of the visible area at all playable scales.
+priv fn bake_castle(blocks: [Block],world: u64) -> bool needs { Gl } {
+    let alpha: i32 = 0
+    Gl.integer(0x0d55,mut alpha)
+    if alpha == 0 { return false }
+    Gl.viewport(0,0,1024,768)
+    Gl.matrix(0x1701)
+    Gl.reset()
+    Gl.ortho(0.0,1024.0,768.0,0.0,-1.0,1.0)
+    Gl.matrix(0x1700)
+    Gl.bind(0x0de1,3)
+    Gl.param(0x0de1,0x2801,0x2601)
+    Gl.param(0x0de1,0x2800,0x2601)
+    let blank = Vec.filled<u8>(2048*2048*4,0)
+    Gl.upload(0x0de1,0,0x1908,2048,2048,0,0x1908,0x1401,blank)
+    for tile in 0..4 {
+        let left = (tile%2)*1024
+        let bottom = (tile/2)*768
+        Gl.clear(0x4000)
+        Gl.reset()
+        Gl.translate(1024.0-left.to_f64(),bottom.to_f64(),0.0)
+        Gl.scale(2.0,2.0,1.0)
+        citadel(blocks,world)
+        Gl.copy(0x0de1,0,left.to_i32(),bottom.to_i32(),0,0,1024,768)
+    }
+    Gl.reset()
+    Gl.enable(0x0de1)
+    Gl.disable(0x0be2)
+    Gl.color(255,255,255,255)
+    // Stage each smaller level in the scratch atlas, then copy it back.
+    let size: i32 = 1024
+    for level in 1..12 {
+        let height = std.num.max(1,size*3/4)
+        Gl.begin(7)
+        let u: f64 = if level == 1 { 1.0 } else { size.to_f64()/1024.0 }
+        let v: f64 = if level == 1 { 0.75 } else { height.to_f64()/512.0 }
+        patch(0.0,768.0-height.to_f64(),size.to_f64(),height.to_f64(),0.0,0.0,u,v)
+        Gl.end()
+        Gl.bind(0x0de1,3)
+        Gl.upload(0x0de1,level.to_i32(),0x1908,size,size,0,0x1908,0x1401,blank)
+        Gl.copy(0x0de1,level.to_i32(),0,0,0,0,size,height)
+        Gl.bind(0x0de1,2)
+        Gl.copy(0x0de1,0,0,0,0,0,size,height)
+        size /= 2
+    }
+    Gl.bind(0x0de1,3)
+    Gl.param(0x0de1,0x2801,0x2703)
+    Gl.disable(0x0de1)
+    Gl.enable(0x0be2)
+    true
+}
+
+// Keep raster edges on whole pixels. Only the texture lookup moves with the camera.
+priv fn castle_uv(edge: f64,center: f64,zoom: f64) -> f64 {
+    (edge-center)/(1024.0*zoom)
+}
+
+priv fn filtered_castle(cx: f64,cy: f64,zoom: f64) needs { Gl } {
+    let left = (cx-512.0*zoom).to_i64().to_f64()
+    let bottom = (cy+384.0*zoom).to_i64().to_f64()
+    let width = (1024.0*zoom).to_i64().to_f64()
+    let height = (768.0*zoom).to_i64().to_f64()
+    let u = 0.5+castle_uv(left,cx,zoom)
+    let v = 0.375-castle_uv(bottom,cy,zoom)
+    Gl.bind(0x0de1,3)
+    Gl.enable(0x0de1)
+    Gl.blend(1,0x0303)
+    Gl.color(255,255,255,255)
+    Gl.begin(7)
+    patch(left,bottom-height,width,height,u,v,width/(1024.0*zoom),height/(1024.0*zoom))
+    Gl.end()
+    Gl.blend(0x0302,0x0303)
+    Gl.disable(0x0de1)
+}
+
+
+
+
+
+
+test "castle sampling follows fractional camera movement" {
+    for z in [0.333333f64,0.82,1.0,2.2] {
+        let a = castle_uv(400.0,400.1,z)
+        let b = castle_uv(400.0,400.35,z)
+        assert std.f64.abs((a-b)*1024.0*z-0.25) < 0.000001
+    }
+}
+
+
+
+

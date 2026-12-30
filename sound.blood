@@ -1,0 +1,266 @@
+namespace meadow
+
+@derive(Copy)
+priv struct Stereo { priv l: f64, priv r: f64 }
+
+priv fn stereo(dx: f64,dy: f64,radius: f64) -> Stereo {
+    let d = (dx*dx+dy*dy)/(radius*radius)
+    let gain = 1.0/(1.0+d)
+    let pan = dx/std.f64.sqrt(dx*dx+dy*dy+radius*radius*0.09)
+    Stereo { l: gain*std.f64.sqrt(0.5-0.5*pan), r: gain*std.f64.sqrt(0.5+0.5*pan) }
+}
+
+priv fn bird_gain(zoom: f64) -> f64 {
+    let depth = cloud_depth(zoom)
+    if depth < 0.0 { 0.0 } else { 1.0-0.96*depth }
+}
+
+priv fn wind_gain(zoom: f64) -> f64 {
+    let d = clamp(cloud_depth(zoom),0.0,1.0)
+    d*d
+}
+
+priv fn ground_gain(zoom: f64) -> f64 {
+    1.5*zoom*zoom/(zoom*zoom+1.0)
+}
+
+// Mixer slots 0–3 are recorded boots, 4–5 mechanical, 6–9 birds, 10 wake.
+priv fn effect_clip(id: u64) -> Vec<f64> {
+    let length: u64 = if id < 4 { 7200 } else { 14400 }
+    let clip: Vec<f64> = []
+    let low: f64 = 0.0
+    let phase: f64 = 0.0
+    for i in 0..length {
+        let t = i.to_f64()/24000.0
+        let noise_value = (hash(i.to_u32(),id.to_u32()+82)%65536).to_f64()/32768.0-1.0
+        low += 0.15*(noise_value-low)
+        let s: f64 = 0.0
+        if id < 4 {
+            let pitch = 94.0+13.0*(id%2).to_f64()
+            let thud = std.f64.sin(6.2831853*t*(pitch+55.0*std.f64.exp(-40.0*t)))
+            s = (0.24*thud+0.6*low)*std.f64.exp(-33.0*t)
+            // Delayed latch and inharmonic steel resonances.
+            let a = t-0.046
+            s += 0.34*std.f64.sin(401.0*t)*std.f64.exp(-19.0*t)
+            if a > 0.0 {
+                s += 0.32*noise_value*std.f64.exp(-130.0*a)
+                s += (0.14*std.f64.sin((2930.0+pitch)*a)+0.09*std.f64.sin(5360.0*a)+0.06*std.f64.sin(9100.0*a))*std.f64.exp(-24.0*a)
+            }
+        } else {
+            let f = 330.0+100.0*std.f64.sin(10.0*t)
+            let env = std.f64.max(0.0,std.f64.sin(8.0*t))
+            if id == 5 {
+                f = 2850.0+830.0*std.f64.sin(39.0*t)+230.0*std.f64.sin(188.0*t)
+                env = 0.36*std.f64.max(0.0,std.f64.sin(35.0*t))
+            } else if id == 6 {
+                f = 430.0-280.0*t+32.0*noise_value
+                env = std.f64.max(0.0,std.f64.sin(20.0*t))
+            } else if id == 7 {
+                f = 1050.0+450.0*std.f64.sin(7.5*t)+36.0*std.f64.sin(110.0*t)
+                env = 0.56*std.f64.sin(5.23599*t)
+            }
+            phase += f*6.2831853/24000.0
+            s = env*env*(0.14*std.f64.sin(phase)+0.08*std.f64.sin(2.0*phase)+0.05*std.f64.sin(3.0*phase)+0.06*low)
+        }
+        clip.push(s*clamp(i.to_f64()/48.0,0.0,1.0)*clamp((length-i).to_f64()/240.0,0.0,1.0))
+    }
+    clip
+}
+
+priv struct Voice {
+    priv splash: u64
+    priv stroke: u64
+    priv clip: u64
+    priv cursor: u64
+    priv stride: f64
+    priv step: u64
+    priv gain: Stereo
+    priv target: Stereo
+}
+
+priv struct Mixer {
+    priv splash: Vec<f64>
+    priv clips: Vec<Vec<f64>>
+    priv voices: Vec<Voice>
+    priv clock: u64
+    priv breeze: f64
+    priv gust: f64
+    priv hiss: f64
+    priv samples: Vec<f64>
+    priv pcm: Vec<i16>
+}
+
+priv fn mixer() -> Mixer {
+    let clips = grass_steps()
+    for i in 2..8 { clips.push(effect_clip(i)) }
+    clips.push(dinghy_wake())
+    Mixer { splash: oar_splash(), clips: move clips, voices: [], clock: 0, breeze: 0.0, gust: 0.0, hiss: 0.0, samples: Vec.filled<f64>(960,0.0), pcm: Vec.filled<i16>(960,0) }
+}
+
+// Fade ground sounds from halfway to the nearest screen edge through
+// a margin of 8% of the full viewport beyond it.
+priv fn viewport_gain(dx: f64,dy: f64,w: f64,h: f64,zoom: f64) -> f64 {
+    if w <= 0.0 || h <= 0.0 { return 0.0 }
+    let distance = zoom*std.f64.max(std.f64.abs(dx)/w,std.f64.abs(dy)/h)
+    let t = clamp((1.16-distance)/0.66,0.0,1.0)
+    t*t*(3.0-2.0*t)
+}
+
+priv fn locate(mut m: Mixer,group: [Actor],birds: [Flight],x: f64,y: f64,w: f64,h: f64,zoom: f64) {
+    let silent = Stereo { l: 0.0,r: 0.0 }
+    if m.voices.len() != group.len()+birds.len() {
+        m.voices.clear()
+        for i in 0..(group.len()+birds.len()) {
+            m.voices.push(Voice { splash: m.splash.len(),stroke: 0,clip: 0,cursor: 14400,stride: 0.0,step: 0,gain: silent,target: silent })
+        }
+    }
+    for i in 0..group.len() {
+        let p = group[i]
+        let v = m.voices[i].clone()
+        let step = ((gait(p)+1.570796327)/3.141592654).to_u64()
+        let boating = afloat(p)
+        let moving = p.stride > v.stride && !p.fallen
+        if boating {
+            let stroke = (rowing_phase(p)/6.283185307179586).to_u64()
+            if moving && (v.clip != 10 || stroke > v.stroke) { v.splash = 0 }
+            v.stroke = stroke
+            if v.clip != 10 {
+                v.clip = 10
+                v.cursor = (i*37%300)*480
+                v.gain = silent
+            }
+        } else {
+            if v.clip == 10 {
+                v.splash = m.splash.len()
+                v.clip = 0
+                v.cursor = 14400
+                v.gain = silent
+            }
+            if step > v.step && !p.fallen {
+                v.cursor = 0
+                v.clip = if p.kind == .Machine { 4+step%2 } else { (step+i)%4 }
+            }
+            if p.fallen { v.cursor = 14400 }
+        }
+        v.stride = p.stride
+        v.step = step
+        let radius: f64 = if p.kind == .Machine { 190.0 } else { 135.0 }
+        let pos = stereo(p.x-x,p.y-y,radius)
+        let volume = ground_gain(zoom)*viewport_gain(p.x-x,p.y-y,w,h,zoom)
+        if !boating && p.kind != .Machine { volume *= 0.5 }
+        if boating && !moving { volume = 0.0 }
+        v.target = Stereo { l: pos.l*volume,r: pos.r*volume }
+        m.voices[i] = v
+    }
+    for i in 0..birds.len() {
+        let b = birds[i]
+        let pos = stereo(wrap_air(b.x-x,w/min_zoom()),wrap_air(b.y-y,h/min_zoom()),780.0)
+        let volume = bird_gain(zoom)
+        let v = m.voices[group.len()+i].clone()
+        if v.clip < 6 { v.step = m.clock+i*5200 }
+        if volume == 0.0 { v.gain = silent }
+        v.clip = 6+b.kind
+        v.target = Stereo { l: pos.l*volume,r: pos.r*volume }
+        m.voices[group.len()+i] = v
+    }
+}
+
+// Mix one 20 ms stereo block. Ramp changes to avoid clicks on camera jumps.
+priv fn mix_block(mut m: Mixer,zoom: f64) {
+    let wind = wind_gain(zoom)
+    let gust = 0.76+0.17*std.f64.sin(m.clock.to_f64()*0.000043)+0.07*std.f64.sin(m.clock.to_f64()*0.00012)
+    for j in 0..480 {
+        let n = (hash((m.clock+j).to_u32(),93)%65536).to_f64()/32768.0-1.0
+        m.gust += 0.036*(n-m.gust)
+        m.hiss += 0.19*(n-m.hiss)
+        let gain = gust*(m.breeze+(wind-m.breeze)*(j+1).to_f64()/480.0)
+        m.samples[2*j] = gain*(0.6*m.gust+0.12*m.hiss)
+        m.samples[2*j+1] = gain*(0.68*m.gust+0.08*m.hiss)
+    }
+    m.breeze = wind
+    for i in 0..m.voices.len() {
+        let v = m.voices[i].clone()
+        if v.clip == 10 && v.cursor == m.clips[10].len() { v.cursor = 0 }
+        if v.clip >= 6 && v.clip < 10 && m.clock >= v.step {
+            v.cursor = 0
+            v.step = m.clock+29000+hash(i.to_u32(),m.clock.to_u32()).to_u64()%86000
+        }
+        let length = m.clips[v.clip].len()
+        if v.cursor < length {
+            let count = std.num.min(480,length-v.cursor)
+            for j in 0..count {
+                let t = (j+1).to_f64()/480.0
+                let sample_value = m.clips[v.clip][v.cursor+j]
+                if v.splash < m.splash.len() {
+                    sample_value += m.splash[v.splash]
+                    v.splash += 1
+                }
+                m.samples[2*j] += sample_value*(v.gain.l+(v.target.l-v.gain.l)*t)
+                m.samples[2*j+1] += sample_value*(v.gain.r+(v.target.r-v.gain.r)*t)
+            }
+            v.cursor += count
+        }
+        v.gain = v.target
+        m.voices[i] = v
+    }
+    for j in 0..960 {
+        let a = m.samples[j]
+        m.pcm[j] = (31000.0*a/(1.0+std.f64.abs(a))).to_i16()
+    }
+    m.clock += 480
+}
+
+
+
+
+// Six seconds of soft hull wash with short, rising bubble sounds.
+// The loop and per-boat offsets are aligned to whole 480-frame blocks.
+priv fn dinghy_wake() -> Vec<f64> {
+    let samples: Vec<f64> = []
+    let rng = std.rand.seeded(572)
+    let wash: f64 = 0.0
+    let ripple: f64 = 0.0
+    let rumble: f64 = 0.0
+    let phase: f64 = 0.0
+    let pitch: f64 = 0.0
+    let bubble: f64 = 0.0
+    for i in 0..144000 {
+        let noise_sample = rng.range_f64(-1.0,1.0)
+        ripple += 0.34*(noise_sample-ripple)
+        wash += 0.12*(ripple-wash)
+        rumble += 0.021*(wash-rumble)
+        let t = i.to_f64()/24000.0
+        let swell = 0.62+0.21*std.f64.sin(4.19*t)+0.15*std.f64.sin(7.33*t+2.0)
+        if rng.unit() < 0.00056 {
+            pitch = rng.range_f64(0.085,0.32)
+            bubble = rng.range_f64(0.018,0.05)
+            phase = 0.0
+        }
+        pitch += 0.000051
+        phase += pitch
+        bubble *= 0.997
+        let fade = clamp(std.f64.min(t,6.0-t)*24.0,0.0,1.0)
+        samples.push(fade*swell*(0.26*(wash-rumble)+0.039*ripple+bubble*std.f64.sin(phase)))
+    }
+    samples
+}
+
+
+
+// A brief pair of blade entries layered over the continuing hull wash.
+priv fn oar_splash() -> Vec<f64> {
+    let samples: Vec<f64> = []
+    let smooth: f64 = 0.0
+    for i in 0..960 {
+        let t = i.to_f64()/24000.0
+        let n = (hash(i.to_u32(),634)%65536).to_f64()/32768.0-1.0
+        smooth += 0.48*(n-smooth)
+        let env = std.f64.exp(-96.0*t)+0.44*std.f64.exp(-310.0*std.f64.abs(t-0.009))
+        samples.push((0.055*smooth+0.012*std.f64.sin(4200.0*t+98000.0*t*t))*env*clamp(t*1100.0,0.0,1.0))
+    }
+    samples
+}
+
+
+
+

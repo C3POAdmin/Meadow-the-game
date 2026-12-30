@@ -1,0 +1,176 @@
+namespace meadow
+
+@derive(Copy) priv struct ResultRow {
+    priv points: u64
+    priv kills: u64
+    priv worlds: u64
+    priv seconds: u64
+}
+
+@derive(Copy, Eq) priv enum ResultAction { None, Exit, Retry }
+
+// Newest result goes first among ties. Ranks start at one.
+priv fn insert_score(mut board: Vec<ResultRow>,row: ResultRow) -> u64 {
+    let i = board.len()
+    board.push(row)
+    while i > 0 && board[i-1].points <= row.points {
+        board.swap(i-1,i)
+        i -= 1
+    }
+    i+1
+}
+
+priv fn section_start(rank: u64,total: u64) -> u64 {
+    if total <= 10 || rank <= 5 { return 0 }
+    std.num.min(rank-5,total-10)
+}
+
+priv fn result_action(x: f64,y: f64,scale: f64) -> ResultAction {
+    if std.f64.abs(y/scale-360.0) > 31.0 || std.f64.abs(std.f64.abs(x/scale)-170.0) > 153.0 { return .None }
+    if x < 0.0 { .Exit } else { .Retry }
+}
+
+priv fn encode_scores(board: [ResultRow]) -> Vec<u64> {
+    let words: Vec<u64> = [0x4d4541444f570001,board.len()]
+    for r in board {
+        words.push(r.points)
+        words.push(r.kills)
+        words.push(r.worlds)
+        words.push(r.seconds)
+    }
+    words
+}
+
+priv fn decode_scores(words: [u64]) -> Vec<ResultRow> {
+    let rows: Vec<ResultRow> = []
+    if words.len() < 2 || words[0] != 0x4d4541444f570001 || (words.len()-2)%4 != 0 || words[1] != (words.len()-2)/4 { return rows }
+    for i in 0..words[1] {
+        let j = 2+i*4
+        rows.push(ResultRow { points: words[j],kills: words[j+1],worlds: words[j+2],seconds: words[j+3] })
+    }
+    rows
+}
+
+// Use the executable's directory regardless of the working directory at launch.
+priv fn score_path(suffix: str) -> Vec<u16> needs { Win } {
+    let path = Vec.filled<u16>(32768,0)
+    let n = Win.module_path(0,mut path,32768).to_u64()
+    if n == 0 || n+suffix.len() >= path.len() {
+        path[0] = 0
+        return path
+    }
+    for i in 0..suffix.len() { path[n+i] = suffix.byte(i).to_u16() }
+    path
+}
+
+priv fn load_scores() -> Vec<ResultRow> needs { Win } {
+    let empty: Vec<ResultRow> = []
+    let handle = Win.file(score_path(".scores"),0x80000000,1,0,3,128,0)
+    if handle == -1 { return empty }
+    let size: i64 = 0
+    if Win.file_size(handle,mut size) == 0 || size < 16 || size > 67108864 || size%8 != 0 {
+        let _ = Win.close_file(handle)
+        return empty
+    }
+    let data = Vec.filled<u64>(size.to_u64()/8,0)
+    let done: u32 = 0
+    let ok = Win.read_file(handle,mut data,size.to_u32(),mut done,0)
+    let _ = Win.close_file(handle)
+    if ok == 0 || done != size.to_u32() { return empty }
+    decode_scores(data)
+}
+
+priv fn save_scores(board: [ResultRow]) -> bool needs { Win } {
+    let temp = score_path(".scores.tmp")
+    let handle = Win.file(temp,0x40000000,0,0,2,128,0)
+    if handle == -1 { return false }
+    let data = encode_scores(board)
+    let bytes = (data.len()*8).to_u32()
+    let done: u32 = 0
+    let ok = Win.write_file(handle,data,bytes,mut done,0)
+    let closed = Win.close_file(handle)
+    ok != 0 && closed != 0 && done == bytes && Win.replace_file(temp,score_path(".scores"),9) != 0
+}
+
+priv fn results_scale(w: f64,h: f64) -> f64 {
+    std.f64.min(1.0,std.f64.min(w/440.0,h/448.0))
+}
+
+priv fn duration_text(seconds: u64) -> str {
+    let minutes = seconds/60
+    let rest = seconds%60
+    if rest < 10 { "${minutes}M 0${rest}S" } else { "${minutes}M ${rest}S" }
+}
+
+priv fn stat_card(x: f64,title: str,value: str,color: u32) needs { Gl } {
+    Gl.begin(7)
+    box(x,-259.0,86.0,45.0,0x1b293c)
+    box(x,-303.0,86.0,1.0,color)
+    Gl.end()
+    label(title,x,-286.0,2.0,0xb3c7df)
+    label(value,x,-254.0,if value.len() > 8 { 2.0 } else { 3.0 },color)
+}
+
+priv fn result_button(x: f64,title: str,primary: bool,hover: bool) needs { Gl } {
+    let c: u32 = if primary { 0x55edb1 } else { 0x8195ad }
+    Gl.begin(7)
+    box(x,360.0,153.0,31.0,c)
+    box(x,360.0,151.0,29.0,if primary { if hover { 0x9effd6 } else { c } } else if hover { 0x374763 } else { 0x1b293c })
+    Gl.end()
+    label(title,x,351.0,3.0,if primary { 0x102439 } else { 0xf4f7ff })
+}
+
+priv fn results(board: [ResultRow],rank: u64,saved: bool,w: f64,h: f64,mx: f64,my: f64) needs { Gl } {
+    Gl.reset()
+    Gl.begin(7)
+    box(w,h,w,h,0xb3050b16)
+    Gl.end()
+    let scale = results_scale(w,h)
+    Gl.translate(w,h,0.0)
+    Gl.scale(scale,scale,1.0)
+    let row = board[rank-1]
+    let first = section_start(rank,board.len())
+    Gl.begin(7)
+    box(0.0,8.0,407.0,425.0,0x88050910)
+    box(0.0,0.0,405.0,423.0,0x445873)
+    box(0.0,0.0,403.0,421.0,0x101928)
+    box(0.0,-420.0,405.0,3.0,0xff8269)
+    box(0.0,-118.0,360.0,1.0,0x35475e)
+    for i in 0..10 {
+        let y = -92.0+i.to_f64()*39.0
+        let current = first+i+1 == rank
+        box(0.0,y,360.0,18.0,if current { 0x224640 } else if i%2 == 0 { 0x182437 } else { 0x141f31 })
+        if current { box(-357.0,y,3.0,18.0,0x55edb1) }
+    }
+    Gl.end()
+    label("YOU HAVE FALLEN",0.0,-381.0,6.0,0xff907a)
+    stat_card(-273.0,"WORLDS","${row.worlds}",0x82d5ff)
+    stat_card(-91.0,"SURVIVED",duration_text(row.seconds),0xf2f6ff)
+    stat_card(91.0,"KILLS","${row.kills}",0xff907a)
+    stat_card(273.0,"POINTS","${row.points}",0xffd472)
+    label("LEADERBOARD",-241.0,-190.0,3.0,0xf4f7ff)
+    label("RANK $rank OF ${board.len()}",225.0,-184.0,2.0,0x55edb1)
+    label("RANK",-291.0,-144.0,2.0,0xa8bdd6)
+    label("WORLDS",-141.0,-144.0,2.0,0xa8bdd6)
+    label("TIME",0.0,-144.0,2.0,0xa8bdd6)
+    label("KILLS",138.0,-144.0,2.0,0xa8bdd6)
+    label("POINTS",284.0,-144.0,2.0,0xffd472)
+    for i in 0..10 {
+        let index = first+i
+        let y = -98.0+i.to_f64()*39.0
+        let place = index+1
+        let current = place == rank
+        let c: u32 = if current { 0x71ffcb } else if index < board.len() { 0xe0eaf7 } else { 0x51647a }
+        label(if current { "$place YOU" } else { "$place" },-291.0,y,2.0,c)
+        if index >= board.len() { continue }
+        let r = board[index]
+        label("${r.worlds}",-141.0,y,2.0,c)
+        label(duration_text(r.seconds),0.0,y,2.0,c)
+        label("${r.kills}",138.0,y,2.0,c)
+        label("${r.points}",284.0,y,2.0,if current { c } else { 0xffd472 })
+    }
+    if !saved { label("SCORES NOT SAVED TO DISK",0.0,289.0,2.0,0xff907a) }
+    let hover = result_action(mx,my,scale)
+    result_button(-170.0,"EXIT",false,hover == .Exit)
+    result_button(170.0,"TRY AGAIN",true,hover == .Retry)
+}

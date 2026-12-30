@@ -1,0 +1,95 @@
+namespace meadow
+
+test "galaxy has direct bidirectional routes and increasing danger" {
+    assert world_count() == 25
+    for seed in 0..100 {
+        let nodes = galaxy(seed)
+        for id in 1..world_count() {
+            assert nodes[id].degree >= 1 && nodes[id].degree <= 5
+            assert focus(nodes,nodes[id].x,nodes[id].y) == id
+            let parent = false
+            for j in 0..world_count() {
+                if !linked(nodes,id,j) { continue }
+                assert linked(nodes,j,id)
+                if depth(j) < depth(id) {
+                    assert depth(id) == depth(j)+1 && monster_hp(id) > monster_hp(j)
+                    assert reward(id) > reward(j) && population(id) > population(j)
+                    parent = true
+                }
+            }
+            assert parent
+        }
+    }
+}
+
+test "galaxy rejects shortcuts and takes ten seconds to travel" {
+    let map = chart_at(0)
+    assert depart(mut map,5) == false
+    assert depart(mut map,1)
+    assert !arrived(mut map,9.99)
+    assert arrived(mut map,10.0)
+}
+
+test "galaxy awards points only for rifle kills" {
+    let group: Vec<Actor> = [actor(.Soldier,0.0,0.0,0.0),actor(.Machine,100.0,0.0,0.0)]
+    let shot = [launch(group[0],0,0.0)]
+    let blocks = fortress()
+    for _ in 1..monster_hp(0) { let _ = advance(shot,blocks,mut group,0.2) }
+    assert group[0].points == 0
+    let _ = advance(shot,blocks,mut group,0.2)
+    let _ = advance(shot,blocks,mut group,0.2)
+    assert group[0].points == 1
+}
+
+
+
+test "galaxy routes vary across starts and remain stable during play" {
+    let a = chart_at(73)
+    let b = chart_at(974)
+    let changed = false
+    for i in 5..world_count() {
+        assert a.nodes[i].x != b.nodes[i].x
+        if a.nodes[i].links != b.nodes[i].links { changed = true }
+        let node = a.nodes[i]
+        recenter(mut a,i)
+        assert a.nodes[i].links == node.links && a.x == node.x
+    }
+    assert changed
+}
+
+test "galaxy world rewards and attack profiles" {
+    let blocks = fortress()
+    let rng = std.rand.seeded(79)
+    for world in 0..world_count() {
+        let residents_here = inhabitants(world,blocks,mut rng)
+        let enemy = residents_here[22].clone()
+        enemy.x = 140.0
+        enemy.y = 0.0
+        let group: Vec<Actor> = [residents_here[0].clone(),move enemy]
+        let shot = [launch(group[0],0,0.0)]
+        for _ in 0..monster_hp(world) {
+            let _ = advance(shot,blocks,mut group,0.3)
+        }
+        assert group[0].kills == 1 && group[0].points == reward(world) && group[1].fallen
+        assert atlas_columns(residents_here.len())*8 >= residents_here.len()
+    }
+    let e = actor(.Beast,0.0,0.0,0.0)
+    e.world = 6
+    let shots: Vec<Shot> = []
+    volley(e,1,mut shots)
+    assert shots.len() == 3 && shots[1].vy < 0.0 && shots[2].vy > 0.0
+}
+
+test "galaxy halves boots without changing the machine mix" {
+    let m = mixer()
+    let group = [actor(.Soldier,0.0,0.0,0.0),actor(.Machine,0.0,0.0,0.0)]
+    locate(mut m,group,[],0.0,0.0,700.0,500.0,1.0)
+    assert m.voices[0].target.l*2.0 == m.voices[1].target.l
+}
+test "focus glow follows available routes" {
+    let map = chart_at(71)
+    assert selectable(map,0)
+    assert selectable(map,1)
+    assert !selectable(map,5)
+}
+

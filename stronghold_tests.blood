@@ -1,0 +1,22 @@
+namespace meadow
+
+test "strongholds leave spawn and one to three routes clear" {
+    for id in 1..world_count() {
+        let blocks = stronghold(id)
+        let exits: u64 = 0
+        let stores: u64 = 0
+        let supports: u64 = 0
+        for b in blocks {
+            assert std.f64.abs(b.x)+b.rx < 490.0 && std.f64.abs(b.y)+b.ry < 360.0
+            if b.feature == .Store { stores += 1 }
+            if b.feature == .Spur { supports += 1 }
+        }
+        assert stores == depth(id) && supports >= depth(id)
+        for side in 0..4 {
+            let a = side.to_f64()*1.570796327
+            if trace(blocks,0.0,0.0,520.0*std.f64.cos(a),520.0*std.f64.sin(a),10.0) > 1.0 { exits += 1 }
+        }
+        assert exits >= 1 && exits <= 3
+        assert trace(blocks,0.0,0.0,0.0,0.0,55.0) > 1.0
+    }
+}

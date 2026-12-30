@@ -1,0 +1,154 @@
+namespace meadow
+
+@derive(Copy) priv struct Drag { priv active: bool, priv fire: bool, priv moved: bool, priv x: i32, priv y: i32 }
+
+priv extern service Win {
+    fn module_path(module: u64,@ptr mut path: [u16],size: u32) -> u32 = "GetModuleFileNameW"
+    fn file(@ptr path: [u16],access: u32,share: u32,security: u64,mode: u32,flags: u32,template: u64) -> i64 = "CreateFileW"
+    fn file_size(handle: i64,mut size: i64) -> i32 = "GetFileSizeEx"
+    fn read_file(handle: i64,@ptr mut data: [u64],size: u32,mut done: u32,overlap: u64) -> i32 = "ReadFile"
+    fn write_file(handle: i64,@ptr data: [u64],size: u32,mut done: u32,overlap: u64) -> i32 = "WriteFile"
+    fn close_file(handle: i64) -> i32 = "CloseHandle"
+    fn replace_file(@ptr from: [u16],@ptr to: [u16],flags: u32) -> i32 = "MoveFileExW"
+    fn module(name: std.ffi.CStr) -> u64 = "GetModuleHandleA"
+    fn address(module: u64, name: std.ffi.CStr) -> u64 = "GetProcAddress"
+    fn set_proc(hwnd: u64, index: i32, proc: u64) -> u64 = "SetWindowLongPtrA"
+    fn dpi() -> i32 = "SetProcessDPIAware"
+    fn adjust(@ptr mut rect: [i32], style: u32, menu: i32) -> i32 = "AdjustWindowRect"
+    fn create(ex: u32, class_name: std.ffi.CStr, title: std.ffi.CStr, style: u32, x: u32, y: u32, w: i32, h: i32, parent: u64, menu: u64, instance: u64, arg: u64) -> u64 = "CreateWindowExA"
+    fn show(hwnd: u64, mode: i32) -> i32 = "ShowWindow"
+    fn dc(hwnd: u64) -> u64 = "GetDC"
+    fn choose(dc: u64, @ptr format: [u32]) -> i32 = "ChoosePixelFormat"
+    fn format(dc: u64, index: i32, @ptr spec: [u32]) -> i32 = "SetPixelFormat"
+    fn context(dc: u64) -> u64 = "wglCreateContext"
+    fn bind(dc: u64, context: u64) -> i32 = "wglMakeCurrent"
+    fn swap(dc: u64) -> i32 = "SwapBuffers"
+    fn peek(@ptr mut msg: [i32], hwnd: u64, low: u32, high: u32, remove: u32) -> i32 = "PeekMessageA"
+    fn dispatch(@ptr msg: [i32]) -> i64 = "DispatchMessageA"
+    fn alive(hwnd: u64) -> i32 = "IsWindow"
+    fn capture(hwnd: u64) -> u64 = "SetCapture"
+    fn captured() -> u64 = "GetCapture"
+    fn release() -> i32 = "ReleaseCapture"
+    fn ticks() -> u32 = "GetTickCount"
+    fn foreground() -> u64 = "GetForegroundWindow"
+    fn screen(hwnd: u64,@ptr mut p: [i32]) -> i32 = "ClientToScreen"
+    fn park(x: i32,y: i32) -> i32 = "SetCursorPos"
+    fn cursor(@ptr mut p: [i32]) -> i32 = "GetCursorPos"
+    fn client(hwnd: u64, @ptr mut p: [i32]) -> i32 = "ScreenToClient"
+    fn rect(hwnd: u64, @ptr mut r: [i32]) -> i32 = "GetClientRect"
+    fn frequency(mut value: i64) -> i32 = "QueryPerformanceFrequency"
+    fn counter(mut value: i64) -> i32 = "QueryPerformanceCounter"
+    fn sleep(ms: u32) = "Sleep"
+}
+
+priv fn open() -> u64 needs { Win } {
+    Win.dpi()
+    let rect: Vec<i32> = [0, 0, 1400, 1000]
+    let style: u32 = 0x00c80104
+    Win.adjust(mut rect, style, 0)
+    let hwnd = Win.create(0, c"STATIC", c"Meadow   |   Move to aim and follow    Left-click to shoot    Wheel to zoom / star map    Right-drag to pan    F to find soldier    R to restart", style, 0x80000000, 0x80000000, rect[2]-rect[0], rect[3]-rect[1], 0, 0, 0, 0)
+    if hwnd == 0 { return 0 }
+    // Replace the static control handler with standard top-level window behavior.
+    // Windows handles caption hit testing and the native move loop.
+    let proc = Win.address(Win.module(c"user32.dll"),c"DefWindowProcA")
+    if proc == 0 || Win.set_proc(hwnd,-4,proc) == 0 { return 0 }
+    let dc = Win.dc(hwnd)
+    // PIXELFORMATDESCRIPTOR, 40 bytes, version 1, double buffered RGBA.
+    let spec: Vec<u32> = [0x10028, 37, 8192, 0, 8, 0, 0, 0, 0, 0]
+    if Win.format(dc, Win.choose(dc, spec), spec) == 0 { return 0 }
+    if Win.bind(dc, Win.context(dc)) == 0 { return 0 }
+    Win.show(hwnd, 5)
+    hwnd
+}
+
+priv fn park_cursor(hwnd: u64,w: f64,h: f64) needs { Win } {
+    let point: Vec<i32> = [w.to_i32(),h.to_i32()]
+    if Win.foreground() == hwnd && Win.screen(hwnd,mut point) != 0 {
+        let _ = Win.park(point[0],point[1])
+    }
+}
+
+// Compare message creation time, even if rendering delayed the input queue.
+// Both Windows clocks wrap after 2^32 milliseconds.
+priv fn result_click(shown: i64,clicked: i64) -> bool {
+    let elapsed = (clicked+4294967296-shown)%4294967296
+    elapsed >= 500 && elapsed < 2147483648
+}
+
+priv fn poll(hwnd: u64,shown: i64, mut drag: Drag, freq: i64, mut last: i64, mut dt: f64, mut wheel: f64, mut dx: f64, mut dy: f64, mut mx: f64, mut my: f64, mut w: f64, mut h: f64) -> bool needs { Win } {
+    wheel = 1.0
+    dx = 0.0
+    dy = 0.0
+    // 64-bit Windows MSG is 48 bytes. WPARAM and LPARAM start at bytes 16 and 24.
+    let msg = Vec.filled<i32>(12, 0)
+    let r = Vec.filled<i32>(4, 0)
+    loop {
+        while Win.peek(mut msg, 0, 0, 0, 1) != 0 {
+            let event = msg[2]
+            let x = msg[6].to_i16().to_i32()
+            let y = msg[6] >> 16
+            // Close, quit, system close, title-bar X, or keyboard X.
+            if event == 0x10 || event == 0x12 || (event == 0x112 && (msg[4] & 0xfff0) == 0xf060) || (event == 0xa1 && msg[4] == 20) || (event == 0x100 && msg[4] == 88) {
+                return false
+            }
+            if event == 0x201 || event == 0x203 {
+                if shown >= 0 && !result_click(shown,msg[8].to_u32().to_i64()) { continue }
+                drag.fire = true
+                
+                drag.x = x
+                drag.y = y
+            } else if event == 0x204 {
+                Win.capture(hwnd)
+                drag = Drag { active: true, fire: false, moved: false, x: x, y: y }
+            } else if event == 0x205 {
+                drag.active = false
+                Win.release()
+            } else if event == 0x200 && drag.active && Win.captured() == hwnd {
+                dx += (x - drag.x).to_f64()
+                dy += (y - drag.y).to_f64()
+                drag.x = x
+                drag.y = y
+            } else if event == 0x200 {
+                drag.moved = true
+            } else if event == 0x20a {
+                wheel *= std.f64.pow(1.22, (msg[4] >> 16).to_f64() / 120.0)
+            } else if event == 0x100 && msg[4] == 70 {
+                wheel = 0.0
+            } else if event == 0x100 && msg[4] == 82 {
+                wheel = -1.0
+            } else {
+                Win.dispatch(msg)
+            }
+        }
+        if Win.alive(hwnd) == 0 { return false }
+        Win.rect(hwnd, mut r)
+        if r[2] > 0 && r[3] > 0 { break }
+        Win.sleep(50)
+    }
+    w = r[2].to_f64() * 0.5
+    h = r[3].to_f64() * 0.5
+    Win.cursor(mut r)
+    Win.client(hwnd, mut r)
+    mx = r[0].to_f64() - w
+    my = r[1].to_f64() - h
+    let now: i64 = 0
+    Win.counter(mut now)
+    let spare = 16.67 - 1000.0 * (now - last).to_f64() / freq.to_f64()
+    if spare >= 1.0 {
+        Win.sleep(spare.to_u32())
+        Win.counter(mut now)
+    }
+    dt = clamp((now - last).to_f64() / freq.to_f64(), 0.0, 0.1)
+    last = now
+    true
+}
+
+
+test "decode packed mouse coordinates" {
+    let value: i32 = 430*65536+872
+    assert value.to_i16().to_i32() == 872
+}
+
+
+
+

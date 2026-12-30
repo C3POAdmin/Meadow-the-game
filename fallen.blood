@@ -1,0 +1,60 @@
+namespace meadow
+
+// Spread the limbs as the body rolls onto its side. Equipment lands separately.
+priv fn fallen_human(p: Actor) needs { Gl } {
+    let army = p.kind == .Soldier
+    let coat: u32 = if army { 0x839054 } else { 0x26b6b3 }
+    let pants: u32 = if army { 0x595b39 } else { 0x375885 }
+    let ink: u32 = 0x282331
+    let fall = p.tilt/90.0
+    let spread = fall*fall
+    oval(0.0,2.0,6.0+10.0*fall,5.0+3.0*fall,0x80202225)
+    fall_pose(p)
+    Gl.scale(1.0+0.22*fall,1.0+0.4*fall,1.0)
+    for i in 0..2 {
+        let side: f64 = if i == 0 { -1.0 } else { 1.0 }
+        let foot = side*(1.3+2.7*spread)
+        let heel = 8.0-1.4*side*spread
+        limb(side,1.0,foot,heel,1.8,ink)
+        limb(side,1.0,foot,heel,1.15,pants)
+        limb(foot,heel,foot+side,heel+0.3,1.3,ink)
+        let hand = side*(3.6+4.2*spread)
+        let reach = 2.0-(3.5+side*3.0)*spread
+        limb(side*2.0,-2.0,hand,reach,1.65,ink)
+        limb(side*2.0,-2.0,hand,reach,1.05,coat)
+        oval(hand,reach,1.1,1.1,0xffbf88)
+    }
+    oval(0.0,0.0,3.8,4.3,ink)
+    oval(0.0,-0.3,3.1,3.7,coat)
+    limb(-2.7,1.8,2.7,1.8,0.65,0x49342a)
+    oval(0.0,-5.4,3.7,3.5,ink)
+    oval(0.0,-5.1,3.0,2.7,0xffbe83)
+    for i in 0..2 {
+        let x: f64 = if i == 0 { -1.2 } else { 1.2 }
+        limb(x-0.55,-5.6,x+0.55,-4.7,0.24,ink)
+        limb(x-0.55,-4.7,x+0.55,-5.6,0.24,ink)
+    }
+    let hat_x = -4.5*spread
+    let hat_y = -7.5-2.5*spread
+    oval(hat_x,hat_y,3.9,2.8,ink)
+    oval(hat_x,hat_y,3.4,2.3,if army { 0x939954 } else { 0xff432b })
+    limb(hat_x-2.8,hat_y+1.5,hat_x+3.8,hat_y+1.5,0.65,if army { 0x505634 } else { 0xb82222 })
+    if army {
+        let drop = 4.0+5.5*spread
+        limb(drop,6.0,drop+2.0,-7.0,0.85,ink)
+        limb(drop,6.0,drop+1.0,-1.0,1.15,0x984d25)
+        limb(drop+1.0,-1.0,drop+1.6,-4.0,0.55,0xdf9853)
+    }
+}
+
+// Upright artwork points toward negative Y. Rotate by the shortest arc
+// so the head lands along the heading frozen at impact.
+priv fn fall_pose(p: Actor) needs { Gl } {
+    let dx = std.f64.cos(p.angle)
+    let dy = std.f64.sin(p.angle)
+    let progress = p.tilt/90.0
+    let degrees = std.f64.atan2(dx,-dy)*57.295779513
+    let shift = p.height*0.12*progress
+    Gl.translate(dx*shift,dy*shift,0.0)
+    Gl.rotate(degrees*progress,0.0,0.0,1.0)
+}

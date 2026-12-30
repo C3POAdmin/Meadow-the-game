@@ -1,0 +1,216 @@
+namespace meadow
+
+priv fn min_zoom() -> f64 { 1.0/3.0 }
+
+// Wrap at the widest view only. Closer views crop the same world positions.
+priv fn bird_offset(world: f64,camera_pos: f64,extent: f64,zoom: f64) -> f64 {
+    wrap_air(world-camera_pos,extent)*zoom
+}
+
+priv fn cloud_depth(zoom: f64) -> f64 {
+    (5.0/6.0-zoom)*2.0
+}
+
+priv fn cloud_alpha(zoom: f64) -> f64 {
+    let depth = cloud_depth(zoom)
+    if depth < 0.0 { 0.0 } else { 0.01+0.77*depth }
+}
+
+@derive(Copy)
+priv struct Flight {
+    priv kind: u64
+    priv x: f64
+    priv y: f64
+    priv angle: f64
+    priv bend: f64
+    priv timer: f64
+}
+
+priv fn flights(w: f64,h: f64) -> Vec<Flight> {
+    let groups: Vec<Flight> = []
+    for i in 0..8 {
+        let a = i.to_f64()*0.785398163+0.39
+        let radius: f64 = if i%3 == 0 { 0.45 } else { 0.86 }
+        groups.push(Flight { kind: i%4, x: w*radius*std.f64.cos(a), y: h*radius*std.f64.sin(a), angle: a+1.9, bend: 0.0, timer: 0.0 })
+    }
+    groups
+}
+
+priv fn wrap_air(pos: f64,half: f64) -> f64 {
+    if half <= 0.0 { return 0.0 }
+    let p = pos
+    while p > half { p -= 2.0*half }
+    while p < -half { p += 2.0*half }
+    p
+}
+
+// Steer away from nearby groups ahead, including across a screen seam.
+priv fn avoidance(groups: [Flight],id: u64,w: f64,h: f64) -> f64 {
+    let f = groups[id]
+    let u = std.f64.cos(f.angle)
+    let v = std.f64.sin(f.angle)
+    let turn: f64 = 0.0
+    for j in 0..groups.len() {
+        if j == id { continue }
+        let x = wrap_air(groups[j].x-f.x,w)
+        let y = wrap_air(groups[j].y-f.y,h)
+        let d = x*x+y*y
+        if d < 225.0*225.0 && x*u+y*v >= 0.0 {
+            let sign: f64 = if y*u-x*v > 0.0 { -1.0 } else { 1.0 }
+            turn += sign*3.6*(1.0-d/50625.0)
+        }
+    }
+    clamp(turn,-4.0,4.0)
+}
+
+priv fn fly(mut groups: Vec<Flight>,mut rng: std.rand.Rng,w: f64,h: f64,dt: f64) {
+    let prior = groups.clone()
+    for i in 0..groups.len() {
+        let f = prior[i]
+        f.timer -= dt
+        if f.timer <= 0.0 {
+            f.timer = rng.range_f64(1.0,3.0)
+            let rate: f64 = if f.kind == 1 { 1.25 } else if f.kind == 3 { 0.65 } else { 0.22 }
+            f.bend = rng.range_f64(-rate,rate)
+        }
+        f.angle += dt*(f.bend+avoidance(prior,i,w,h))
+        let speed: f64 = if f.kind == 3 { 43.0 } else if f.kind == 1 { 90.0 } else { 67.0 }
+        f.x = wrap_air(f.x+dt*speed*std.f64.cos(f.angle),w)
+        f.y = wrap_air(f.y+dt*speed*std.f64.sin(f.angle),h)
+        groups[i] = f
+    }
+}
+
+priv fn clouds() needs { Gl } {
+    let pixels = Vec.filled<u8>(4194304,255)
+    for row in 0..1024 {
+        for col in 0..1024 {
+            let x = col.to_u32()
+            let y = row.to_u32()
+            let n = 0.49*noise(x,y,128)+0.26*noise(x,y,64)+0.14*noise(x,y,32)+0.07*noise(x,y,16)+0.04*noise(x,y,8)
+            let density = clamp((n-0.39)*3.6,0.0,1.0)
+            let light = clamp(density+2.0*(noise(x,y,64)-noise(x+12,y+16,64)),0.0,1.0)
+            let p = (row*1024+col)*4
+            pixels[p] = (202.0+53.0*light).to_u8()
+            pixels[p+1] = (217.0+38.0*light).to_u8()
+            pixels[p+2] = (232.0+23.0*light).to_u8()
+            pixels[p+3] = (255.0*density*density*(3.0-2.0*density)).to_u8()
+        }
+    }
+    terrain_texture(4,move pixels)
+}
+
+// Reserve the right side of the character atlas for feathered silhouettes.
+// Each row encodes a different amount of wing extension.
+priv fn bird_cells(mut pixels: Vec<u8>) {
+    for k in 0..7 {
+        for frame in 0..12 {
+            let span = 5.0+frame.to_f64()*0.5
+            for row in 0..24 {
+                for col in 0..24 {
+                    let x = col.to_f64()-11.5
+                    let y = std.f64.abs(row.to_f64()-11.5)
+                    let t = y/span
+                    let sweep = if k == 3 { 3.0 } else { 5.0 }
+                    let wing = std.num.min(span-y,2.4-1.7*t-std.f64.abs(x+sweep*t*t-2.0*t))
+                    let length: f64 = if k == 0 { 9.0 } else { 5.0 }
+                    let body = std.num.min(std.num.min(length-x,x+5.0),1.6-y-0.18*std.f64.abs(x))
+                    let neck = std.num.min(std.num.min(length-x,x),0.77-y)
+                    let cover = clamp(0.5+std.num.max(wing,std.num.max(body,neck)),0.0,1.0)
+                    if k == 4 {
+                        // Cinder bats with scalloped wings.
+                        cover = clamp(0.5+std.f64.max(body,std.f64.min(span-y,4.0-2.0*t+1.2*std.f64.sin(2.3*y)-std.f64.abs(x+2.5*t))),0.0,1.0)
+                    } else if k == 5 {
+                        // Long fork-tailed desert kites.
+                        let tail = std.f64.min(x+10.0,1.4-std.f64.abs(y+x*0.35))
+                        cover = clamp(0.5+std.f64.max(tail,std.f64.max(body,wing)),0.0,1.0)
+                    } else if k == 6 {
+                        // Luminous, diamond-shaped sky rays.
+                        cover = clamp(0.5+span-y-std.f64.abs(x+1.5*t),0.0,1.0)
+                    }
+                    let p = 4*((frame*24+row)*2048+1400+k*24+col)
+                    let shade: f64 = if k == 3 && t < 0.8 { 237.0 } else if k == 0 && wing > body && t < 0.74 { 102.0 } else { 35.0 }
+                    pixels[p] = shade.to_u8()
+                    pixels[p+1] = (shade+4.0).to_u8()
+                    pixels[p+2] = (shade+9.0).to_u8()
+                    if k == 4 && body > 0.0 { pixels[p] = 252 }
+                    if k == 5 { pixels[p] = 115 }
+                    if k == 6 {
+                        pixels[p] = 93
+                        pixels[p+1] = if y < 1.5 { 84 } else { 249 }
+                        pixels[p+2] = 255
+                    }
+                    pixels[p+3] = (cover*255.0).to_u8()
+                }
+            }
+        }
+    }
+}
+
+priv fn draw_sky(groups: [Flight],w: f64,h: f64,x: f64,y: f64,zoom: f64,time: f64,world: u64) needs { Gl } {
+    let alpha = cloud_alpha(zoom)
+    if alpha <= 0.0 { return }
+    let scale = zoom*1.2
+    Gl.reset()
+    Gl.bind(0x0de1,4)
+    Gl.enable(0x0de1)
+    Gl.color(255,255,255,(255.0*alpha+0.5).to_u8())
+    Gl.begin(7)
+    patch(0.0,0.0,2.0*w,2.0*h,(x-time*14.0-w/scale)/1550.0,(-y-h/scale)/1550.0,2.0*w/scale/1550.0,2.0*h/scale/1550.0)
+    Gl.end()
+    Gl.bind(0x0de1,2)
+    Gl.color(255,255,255,255)
+    for f in groups {
+        let k = f.kind
+        let sprite: u64 = if world >= 5 { 4+world%3 } else if world == 1 { 4 } else if world == 3 { 5 } else if world == 4 { 6 } else { k }
+        let count: u64 = if k == 1 { 46 } else if k == 0 { 11 } else { 8 }
+        let spacing: f64 = 3.6
+        let size = zoom*spacing*if k == 1 { 5.5 } else if k == 2 { 9.0 } else { 12.0 }
+        let u = std.f64.cos(f.angle)
+        let v = std.f64.sin(f.angle)
+        for j in 0..count {
+            let i = j.to_f64()
+            let phase = time+i*2.4
+            let along: f64 = 0.0
+            let side: f64 = 0.0
+            if k == 0 {
+                // Geese follow paired ranks behind a single leader.
+                let rank = ((j+1)/2).to_f64()
+                along = 44.0-17.0*rank
+                side = rank*if j%2 == 0 { 19.0 } else { -19.0 }
+            } else if k == 1 {
+                // A turning murmuration stretches and folds around its centre.
+                let r = 8.5*std.f64.sqrt(i)
+                let a = i*2.4+time*0.53
+                let stretch = 1.1+0.45*std.f64.sin(time*1.3+f.angle)
+                along = r*std.f64.cos(a)*stretch
+                side = r*std.f64.sin(a)/stretch+14.0*std.f64.sin(time*2.0+along*0.045+f.angle)
+            } else if k == 2 {
+                // Ducks trail in a winding single file.
+                along = (3.5-i)*21.0
+                side = 12.0*std.f64.sin(time*1.6-i*0.65)
+            } else {
+                // Gulls glide in loose, independently circling pairs.
+                along = 47.0*std.f64.cos(phase*0.55)+(i-3.5)*16.0
+                side = 60.0*std.f64.sin(phase*0.55)
+            }
+            let px = w+bird_offset(f.x+spacing*(along*u-side*v),x,w/min_zoom(),zoom)
+            let py = h+bird_offset(f.y+spacing*(along*v+side*u),y,h/min_zoom(),zoom)
+            if px < -size || px > 2.0*w+size || py < -size || py > 2.0*h+size { continue }
+            let beat = if k == 1 { 29.0 } else if k == 2 { 21.0 } else { 12.0 }
+            let frame = if k == 3 && std.f64.sin(phase) < 0.65 { 11.0 } else { (5.99+5.99*std.f64.sin(time*beat+i*1.7)).to_u64().to_f64() }
+            Gl.reset()
+            Gl.translate(px,py,0.0)
+            Gl.rotate(f.angle*57.295779513+8.0*std.f64.sin(phase),0.0,0.0,1.0)
+            Gl.begin(7)
+            patch(-size,-size,size*2.0,size*2.0,(1400.0+sprite.to_f64()*24.0)/2048.0,frame*24.0/1024.0,24.0/2048.0,24.0/1024.0)
+            Gl.end()
+        }
+    }
+    Gl.disable(0x0de1)
+}
+
+
+
+
+

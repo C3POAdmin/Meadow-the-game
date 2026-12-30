@@ -1,0 +1,42 @@
+namespace meadow
+
+test "sky begins a quarter of the way out" {
+    assert cloud_alpha(0.84) == 0.0
+    assert cloud_alpha(5.0/6.0) == 0.01
+    assert cloud_alpha(0.6) > 0.01 && cloud_alpha(0.6) < cloud_alpha(1.0/3.0)
+}
+
+test "sky wraps and steers across seams" {
+    assert wrap_air(105.0,100.0) == -95.0
+    assert wrap_air(-105.0,100.0) == 95.0
+    let birds = flights(500.0,500.0)
+    assert birds.len() == 8
+    birds[0].x = 490.0
+    birds[1].x = -490.0
+    birds[1].y = birds[0].y
+    birds[0].angle = 0.0
+    assert avoidance(birds,0,500.0,500.0) != 0.0
+}
+
+test "sky keeps two flights of each kind through turns and resizing" {
+    let birds = flights(500.0,500.0)
+    let rng = std.rand.seeded(8)
+    for step in 0..500 {
+        let w: f64 = if step < 250 { 900.0 } else { 320.0 }
+        fly(mut birds,mut rng,w,240.0,0.1)
+        assert birds.len() == 8
+        for i in 0..8 {
+            assert birds[i].kind == i%4
+            assert std.f64.abs(birds[i].x) <= w && std.f64.abs(birds[i].y) <= 240.0
+        }
+    }
+}
+
+test "sky keeps ground positions when zooming and panning" {
+    let far = bird_offset(1100.0,100.0,1800.0,1.0/3.0)
+    let near = bird_offset(1100.0,100.0,1800.0,0.8)
+    assert far < 600.0 && near > 600.0
+    assert near == 800.0
+    assert bird_offset(1100.0,300.0,1800.0,0.8) == 640.0
+    assert bird_offset(1900.0,0.0,1800.0,0.5) == -850.0
+}

@@ -1,0 +1,53 @@
+namespace meadow
+
+// Supersampled shuttle sprite in the unused strip of the filtered atlas.
+priv fn ship_cell(mut pixels: Vec<u8>) {
+    for row in 0..64 {
+        for col in 0..64 {
+            let x = col.to_f64()-32.0
+            let y = std.f64.abs(row.to_f64()-31.5)
+            let wing = x >= -19.0 && x+1.6*y < 15.0 && x > -24.0+y*0.25
+            let body = x > -23.0 && x < 28.0 && y < 8.0-x*0.21
+            if !wing && !body { continue }
+            let c: u32 = if x < -17.0 && y < 8.0 { 0x70ffff }
+                else if (x-8.0)*(x-8.0)+y*y*3.0 < 42.0 { 0x198ab8 }
+                else if body { if y < 4.0 { 0xffffff } else { 0xb1c8e4 } }
+                else if y > 15.0 { 0xff8641 } else { 0x567ba4 }
+            let offset = 4*(row*2048+1640+col)
+            pixels[offset] = (c >> 16).to_u8()
+            pixels[offset+1] = (c >> 8).to_u8()
+            pixels[offset+2] = c.to_u8()
+            pixels[offset+3] = 255
+        }
+    }
+}
+
+priv fn shuttle(map: Chart,w: f64,h: f64,z: f64) needs { Gl } {
+    let a = map.nodes[map.origin]
+    let b = map.nodes[map.destination]
+    let t = map.elapsed/10.0
+    let progress = t*t*(3.0-2.0*t)
+    let x = w+(b.x-a.x)*z*(progress-0.5)
+    let y = h+(b.y-a.y)*z*(progress-0.5)
+    Gl.reset()
+    Gl.translate(x,y,0.0)
+    Gl.rotate(std.f64.atan2(b.y-a.y,b.x-a.x)*57.29577951,0.0,0.0,1.0)
+    let size = 0.62+0.38*std.f64.sin(t*3.14159265)
+    Gl.scale(size,size,1.0)
+    for i in 0..12 {
+        let d = i.to_f64()
+        disc(-12.0-d*(2.2+0.32*std.f64.sin(map.elapsed*27.0)),0.0,6.0-d*0.36,0x47dfff,0.75-0.06*d,5)
+    }
+    Gl.enable(0x0de1)
+    Gl.bind(0x0de1,2)
+    Gl.color(255,255,255,255)
+    Gl.begin(7)
+    patch(-21.0,-21.0,42.0,42.0,1640.0/2048.0,0.0,64.0/2048.0,64.0/1024.0)
+    Gl.end()
+    Gl.disable(0x0de1)
+    Gl.reset()
+    Gl.begin(7)
+    box(w,2.0*h-19.0,180.0,2.0,0x334659)
+    box(w-180.0+t*180.0,2.0*h-19.0,t*180.0,2.0,hue(map.destination))
+    Gl.end()
+}

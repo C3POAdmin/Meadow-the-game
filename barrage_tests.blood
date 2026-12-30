@@ -1,0 +1,105 @@
+namespace meadow
+
+test "barrage cadence and weapon progression" {
+    assert fire_rate(0) == 1.0
+    assert fire_rate(1) < fire_rate(5) && fire_rate(5) < fire_rate(11)
+    assert fire_rate(11) < fire_rate(24) && fire_rate(24) == 1.6
+    assert weapon(0,4) == .Single
+    assert weapon(6,1) == .Triple
+    assert weapon(24,4) == .Burst
+    assert weapon(24,3) == .Beam
+}
+
+test "barrage beam warns before sustained damage" {
+    let blocks = fortress()
+    let group: Vec<Actor> = [actor(.Soldier,120.0,0.0,0.0),actor(.Machine,0.0,0.0,0.0)]
+    group[1].world = 20
+    let shots: Vec<Shot> = []
+    volley(group[1],1,mut shots)
+    let warning = advance(shots,blocks,mut group,0.1)
+    assert group[0].hp == 100 && warning[0].charge > 0.0
+    let pulse = advance(warning,blocks,mut group,0.6)
+    assert group[0].hp == 90 && pulse[0].charge <= 0.0
+    let _ = advance(pulse,blocks,mut group,0.1)
+    assert group[0].hp == 90
+}
+
+
+test "barrage ten shot burst stops at cover" {
+    let e = actor(.Machine,0.0,0.0,0.0)
+    e.world = 24
+    let rng = std.rand.seeded(89)
+    let shots: Vec<Shot> = []
+    for _ in 0..15 { fire_enemy(mut e,4,true,0.1,mut rng,mut shots) }
+    assert shots.len() == 10 && e.remaining == 0
+    e.cooldown = 0.0
+    fire_enemy(mut e,4,true,0.1,mut rng,mut shots)
+    fire_enemy(mut e,4,false,0.1,mut rng,mut shots)
+    assert shots.len() == 11 && e.remaining == 0
+}
+
+test "barrage cover cancels charged beam and fans fire five" {
+    let blocks = fortress()
+    let group: Vec<Actor> = [actor(.Soldier,330.0,200.0,0.0),actor(.Machine,490.0,200.0,3.14159265)]
+    group[1].world = 20
+    let shots: Vec<Shot> = []
+    volley(group[1],1,mut shots)
+    let result = advance(shots,blocks,mut group,0.8)
+    assert result.is_empty() && group[0].hp == 100
+    shots.clear()
+    volley(group[1],6,mut shots)
+    assert shots.len() == 5
+}
+
+test "barrage beam duration rest and damage cadence" {
+    for world in [5u64,11,20] {
+        let blocks = fortress()
+        let group: Vec<Actor> = [actor(.Soldier,200.0,0.0,0.0),actor(.Machine,0.0,0.0,0.0)]
+        group[1].world = world
+        let id: u64 = if world == 20 { 1 } else { 4 }
+        let e = group[1].clone()
+        let shots: Vec<Shot> = []
+        let rng = std.rand.seeded(12)
+        fire_enemy(mut e,id,true,0.01,mut rng,mut shots)
+        assert shots[0].beam
+        assert e.cooldown == beam_duration(world)+beam_rest(world)
+        shots[0].owner = 1
+        let warning = shots[0].charge
+        let live = advance(shots,blocks,mut group,warning+0.01)
+        for _ in 0..8 { live = advance(live,blocks,mut group,0.1) }
+        assert live.len() == 1 && group[0].hp == 80 && live[0].x == group[1].x
+        let expired = advance(live,blocks,mut group,beam_duration(world)-0.8)
+        assert expired.is_empty()
+    }
+    assert beam_duration(5) == 2.0 && beam_rest(5) == 5.0
+    assert beam_duration(20) > beam_duration(11) && beam_rest(20) < beam_rest(11)
+}
+
+
+
+test "weapon colours stay distinct from each other and terrain" {
+    assert weapon_color(0,.Single) == 0x1985ff
+    for id in 0..world_count() {
+        let kinds = [Weapon.Single,Weapon.Triple,Weapon.Fan,Weapon.Beam,Weapon.Burst]
+        for i in 0..kinds.len() {
+            let c = weapon_color(id,kinds[i])
+            for j in 0..i {
+                assert contrast_squared(c,weapon_color(id,kinds[j])) > 10500
+            }
+            if id == 0 { continue }
+            for k in 0..512 {
+                let ground = terrain_color(id,((k*79)%2048).to_f64(),((k*153)%2048).to_f64(),(k%101).to_f64()/100.0,(k%37).to_f64()/36.0)
+                assert contrast_squared(c,ground) > 8100
+            }
+        }
+    }
+}
+
+priv fn contrast_squared(a: u32,b: u32) -> i32 {
+    let r = (a >> 16).to_i32()-(b >> 16).to_i32()
+    let g = ((a >> 8)&255).to_i32()-((b >> 8)&255).to_i32()
+    let v = (a&255).to_i32()-(b&255).to_i32()
+    r*r+g*g+v*v
+}
+
+

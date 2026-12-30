@@ -1,0 +1,275 @@
+namespace meadow
+
+// Terrain motifs repeat exactly at the 2048-unit tile boundary.
+priv fn frontier_ground(id: u64,x: f64,y: f64,n: f64,f: f64) -> u32 {
+    let k = 6.283185307179586/2048.0
+    let a = std.f64.abs((x.to_u64()%128).to_f64()-64.0)
+    let b = std.f64.abs((y.to_u64()%128).to_f64()-64.0)
+    let r = std.f64.sqrt(a*a+b*b)
+    let line = std.f64.abs(n-0.5)
+    match id {
+        5 => if line < 0.009 { 0x529ec1 } else if n+f*0.12 > 0.59 { 0xe0faff } else { 0x9ad7ec },
+        6 => if std.f64.abs(n-f) < 0.032 { 0x739632 } else if n > 0.56 { 0x416830 } else { 0x214a37 },
+        7 => if a+b > 121.0 { 0xeead75 } else if a > 60.0 || b > 60.0 { 0x533739 } else if n < 0.39 { 0x42867a } else { 0xae5d43 },
+        8 => if f > 0.83 { 0xffcead } else if line < 0.06 { 0xff8683 } else if n > 0.5 { 0x9c4568 } else { 0x433e70 },
+        9 => if n < 0.36 { 0x485b3d } else if f < 0.27 { 0x94843a } else if n > 0.62 { 0xf8df70 } else { 0xcab447 },
+        10 => if std.f64.sin(k*y*17.0+n*14.0) > 0.91 { 0x69bcfc } else if n < 0.45 { 0x153c80 } else { 0x275bab },
+        11 => if r < 9.0+f*9.0 { 0xffd8e8 } else if line < 0.08 { 0xa664ad } else { 0x693f86 },
+        12 => if std.f64.abs(a-b) < 2.0 { 0x778197 } else if n > 0.57 { 0x586577 } else { 0x333e50 },
+        13 => if line < 0.014 { 0xffce59 } else if line < 0.047 { 0xef5920 } else if f > 0.7 { 0x703338 } else { 0x391f2f },
+        14 => if r < 34.0*n { 0x9ef7ae } else if f > 0.76 { 0x409d6f } else if n > 0.55 { 0x226454 } else { 0x214441 },
+        15 => if a+b < 28.0 { 0x9ee9f8 } else if a > b { 0x4084b5 } else if n > 0.5 { 0x736ccd } else { 0x424da3 },
+        16 => if std.f64.cos(x*k*12.0+n*17.0) > 0.93 { 0x735cbb } else if n < 0.42 { 0x1b1839 } else { 0x393060 },
+        17 => if (a < 2.0 || b < 2.0) && n > 0.41 { 0x49ffe5 } else if r < 13.0 { 0x28bcb6 } else if n > 0.6 { 0x1c636d } else { 0x123b49 },
+        18 => if a > 61.0 || b > 61.0 { 0x321e2b } else if a > 53.0 && b > 53.0 { 0xf5ac78 } else if n+f*0.15 > 0.6 { 0x9d472c } else { 0x61312f },
+        19 => if f > 0.91 { 0xffdaef } else if n < 0.36 { 0x23194a } else if line < 0.06 { 0x8c3679 } else { 0x522559 },
+        20 => if std.f64.abs(std.f64.sin(n*34.0)) < 0.11 { 0xa3e842 } else if n > 0.5 { 0x355532 } else { 0x253633 },
+        21 => if std.f64.abs(r-48.0*n) < 3.0 { 0xffe6a0 } else if n > 0.58 { 0xffae43 } else { 0xbd5a27 },
+        22 => if f > 0.93 { 0xa493eb } else if r < 17.0 { 0x080811 } else if line < 0.03 { 0x392859 } else { 0x1b1630 },
+        23 => if std.f64.abs(a-b) < 2.0 && n > 0.44 { 0x67d7ff } else if a+b < 58.0 { 0x274695 } else { 0x152861 },
+        _ => if line < 0.012 { 0xffefb7 } else if r < 23.0 { 0x8294ad } else if a+b < 65.0 { 0xfaf4db } else { 0xbac7d2 }
+    }
+}
+
+priv fn frontier_tower(b: Block,id: u64) needs { Gl } {
+    let tint = hue(id)
+    let count = 3+id%6
+    let radius = b.rx*0.69
+    oval(b.x,b.y,radius,radius,0x121426)
+    for j in 0..count {
+        let a = 6.283185307*j.to_f64()/count.to_f64()+id.to_f64()
+        let x = radius*std.f64.cos(a)
+        let y = radius*std.f64.sin(a)
+        limb(b.x,b.y,b.x+x,b.y+y,3.3,0x424964)
+        oval(b.x+x,b.y+y,2.8,2.8,tint)
+    }
+    oval(b.x,b.y,radius*0.48,radius*0.48,tint)
+    oval(b.x,b.y,radius*0.31,radius*0.31,0x172138)
+    oval(b.x,b.y,radius*0.16,radius*0.16,0xffffff)
+}
+
+priv fn frontier_enemy(p: Actor) needs { Gl } {
+    let id = p.world
+    let robot = p.kind == .Machine
+    let tier = depth(id)
+    let tint: u32 = if p.fallen { 0x595769 } else { hue(id) }
+    let shell: u32 = if robot { 0x364965 } else { 0x5b2859 }
+    let ink: u32 = 0x11152b
+    let size = p.height/42.0
+    let wave = std.f64.sin(p.stride)
+    Gl.rotate(p.angle*57.29578+p.tilt,0.0,0.0,1.0)
+    Gl.scale(size,size*(1.0-p.tilt/145.0),1.0)
+    oval(-2.0,2.0,20.0,18.0,0x6520122b)
+    appendages(p,robot,tint,wave)
+    let arms = tier+id%3+2
+    for j in 0..arms {
+        let angle = 6.283185307*j.to_f64()/arms.to_f64()+p.stride*0.18
+        let x = std.f64.cos(angle)
+        let y = std.f64.sin(angle)
+        if robot {
+            let r = 16.0+2.0*wave
+            Gl.begin(7)
+            plate(x*r,y*r,3.4,3.4,shell)
+            box(x*r,y*r,1.5,1.5,tint)
+            Gl.end()
+        } else {
+            let r = 18.0+2.0*std.f64.sin(p.stride+angle*3.0)
+            limb(x*6.0,y*6.0,x*r,y*r,2.8,ink)
+            oval(x*r,y*r,2.3,2.3,tint)
+        }
+    }
+    for s in 0..2 {
+        let sign: f64 = if s == 0 { -1.0 } else { 1.0 }
+        let dy = sign*(11.0+wave)
+        if robot {
+            Gl.begin(7)
+            plate(-2.0,dy,11.0,4.5,shell)
+            for j in 0..tier {
+                box(j.to_f64()*4.0-9.0,dy,1.0,2.4,tint)
+            }
+            plate(10.0-p.recoil*20.0,sign*6.0,10.0,2.5,0x7a8da8)
+            Gl.end()
+        } else {
+            oval(-6.0,dy,8.0+wave,5.0,ink)
+            oval(-6.0,dy,6.0+wave,3.5,tint)
+            limb(8.0,sign*6.0,17.0,sign*(8.0+wave*3.0),2.7,ink)
+            oval(17.0,sign*(8.0+wave*3.0),1.6,1.6,0xffde87)
+        }
+    }
+    if robot {
+        Gl.begin(7)
+        plate(0.0,0.0,13.0,10.0,shell)
+        Gl.end()
+    } else {
+        oval(0.0,0.0,15.0,12.0,ink)
+        oval(0.0,0.0,13.0,10.0,shell)
+    }
+    if p.fallen { return }
+    oval(4.0,0.0,7.0,8.5,ink)
+    oval(5.0,0.0,5.6,6.5,tint)
+    if robot {
+        limb(6.0,-4.5,6.0,4.5,1.4,0xffffff)
+    } else {
+        oval(6.0,0.0,2.5,4.4,ink)
+        oval(7.0,-2.0,1.2,1.2,0xffffff)
+    }
+}
+
+// Body plan also determines pursuit and weapon behaviour.
+priv fn body_plan(id: u64) -> u64 {
+    match id {
+        5 | 7 | 13 | 20 => 0,
+        6 | 11 | 18 | 23 => 1,
+        8 | 10 | 19 | 21 => 2,
+        9 | 12 | 14 | 17 => 3,
+        _ => 4
+    }
+}
+
+priv fn pursuit(p: Actor) -> f64 {
+    if p.world < 5 { return 38.0 }
+    let base: f64 = match body_plan(p.world) {
+        0 => 48.0, 1 => 39.0, 2 => 44.0, 3 => 24.0, _ => 32.0
+    }
+    base+depth(p.world).to_f64()*2.0+if p.kind == .Beast { 4.0 } else { 0.0 }
+}
+
+@derive(Copy, Eq) priv enum Weapon { Single, Triple, Fan, Beam, Burst }
+
+priv fn fire_rate(world: u64) -> f64 { (100.0+15.0*depth(world).to_f64())/100.0 }
+
+priv fn weapon(world: u64,id: u64) -> Weapon {
+    let tier = depth(world)
+    let slot = (world+id)%6
+    if tier == 0 { return .Single }
+    if tier >= 3 && (slot == 4 || (tier == 4 && slot == 0)) { return .Burst }
+    if tier >= 2 && (slot == 3 || (tier == 4 && slot == 5)) { return .Beam }
+    if tier >= 2 && slot == 2 { return .Fan }
+    if tier >= 3 || slot == 1 || (tier == 2 && slot == 5) { .Triple } else { .Single }
+}
+
+// The next warning occupies the final part of the rest period.
+priv fn beam_duration(world: u64) -> f64 { 1.5+0.25*depth(world).to_f64() }
+priv fn beam_rest(world: u64) -> f64 { 6.0-0.5*depth(world).to_f64() }
+
+priv fn volley(p: Actor,id: u64,mut shots: Vec<Shot>) {
+    let mode = weapon(p.world,id)
+    let first = launch(p,id,p.angle)
+    if mode == .Beam {
+        first.beam = true
+        first.charge = 0.72-0.06*depth(p.world).to_f64()
+    }
+    shots.push(first)
+    if mode != .Triple && mode != .Fan { return }
+    let pairs: u64 = if mode == .Fan { 2 } else { 1 }
+    let spread: f64 = if mode == .Fan { 0.13 } else if body_plan(p.world) == 4 { 0.08 } else { 0.16 }
+    for i in 1..=pairs {
+        let angle = i.to_f64()*spread
+        shots.push(launch(p,id,p.angle-angle))
+        shots.push(launch(p,id,p.angle+angle))
+    }
+}
+
+priv fn fire_enemy(mut p: Actor,id: u64,attacking: bool,dt: f64,mut rng: std.rand.Rng,mut shots: Vec<Shot>) {
+    p.cooldown -= dt
+    if !attacking {
+        p.remaining = 0
+        return
+    }
+    if p.remaining > 0 {
+        p.interval -= dt
+        if p.interval <= 0.0 {
+            shots.push(launch(p,id,p.angle))
+            p.interval += 0.16/fire_rate(p.world)
+            p.remaining -= 1
+        }
+    } else if p.cooldown <= 0.0 {
+        volley(p,id,mut shots)
+        if weapon(p.world,id) == .Beam {
+            p.cooldown = beam_duration(p.world)+beam_rest(p.world)
+            return
+        }
+        if weapon(p.world,id) == .Burst {
+            p.remaining = if depth(p.world) == 4 { 9 } else { 5 }
+            p.interval = 0.16/fire_rate(p.world)
+        }
+        p.cooldown = (5.0+rng.unit()*11.0)/fire_rate(p.world)
+    }
+}
+priv fn appendages(p: Actor,robot: bool,tint: u32,wave: f64) needs { Gl } {
+    let plan = body_plan(p.world)
+    let ink: u32 = 0x151425
+    if plan == 0 {
+        // A trailing segmented abdomen or an articulated drill.
+        for j in 0..5 {
+            let d = j.to_f64()
+            let x = -10.0-3.4*d
+            let y = wave*d*1.8
+            if robot {
+                Gl.begin(7)
+                plate(x,y,2.3,7.0-d,tint)
+                Gl.end()
+            } else {
+                oval(x,y,5.0-d*0.5,7.0-d,ink)
+                oval(x,y,3.3-d*0.4,5.0-d,tint)
+            }
+        }
+    } else if plan == 4 {
+        for j in 0..3 {
+            let a = j.to_f64()*2.094395+p.stride*0.4
+            let x = 23.0*std.f64.cos(a)
+            let y = 23.0*std.f64.sin(a)
+            oval(x,y,3.6,3.6,ink)
+            oval(x,y,2.4,2.4,tint)
+        }
+    } else {
+        for j in 0..2 {
+            let s: f64 = if j == 0 { -1.0 } else { 1.0 }
+            if plan == 1 {
+                limb(3.0,s*12.0,14.0,s*18.0,3.5,ink)
+                limb(14.0,s*18.0,22.0,s*(12.0+2.0*wave),2.3,tint)
+            } else if plan == 2 {
+                Gl.begin(7)
+                paint(ink)
+                Gl.point(12.0,0.0)
+                Gl.point(-7.0,s*(25.0+wave))
+                Gl.point(-18.0,s*19.0)
+                Gl.point(-10.0,0.0)
+                paint(tint)
+                Gl.point(6.0,0.0)
+                Gl.point(-7.0,s*(22.0+wave))
+                Gl.point(-14.0,s*18.0)
+                Gl.point(-8.0,0.0)
+                Gl.end()
+            } else if robot {
+                Gl.begin(7)
+                plate(0.0,s*15.0,17.0,5.5,0x283648)
+                for k in 0..7 { box(k.to_f64()*4.0-12.0,s*15.0,0.8,3.2,tint) }
+                Gl.end()
+            } else {
+                oval(-3.0,s*11.0,16.0,11.0,ink)
+                oval(-3.0,s*11.0,14.0,9.0,tint)
+                oval(-3.0,s*15.0,7.0,4.0,0xf6f8b9)
+            }
+        }
+    }
+}
+
+
+
+
+priv fn weapon_color(world: u64,mode: Weapon) -> u32 {
+    let warm = world == 1 || world == 3 || world == 9 || world == 13 || world == 21
+    let ocean = world == 2 || world == 5 || world == 10 || world == 15 || world == 23
+    let purple = world == 4 || world == 8 || world == 11 || world == 16 || world == 19 || world == 22
+    match mode {
+        .Single => if ocean { 0x7600ff } else { 0x1985ff },
+        .Triple => if purple { 0x00fffc } else { 0xff00e4 },
+        .Fan => if warm { 0x00fffc } else { 0xfffa00 },
+        .Beam => if warm { 0xff0060 } else { 0xff1032 },
+        .Burst => if world == 21 { 0x8000ff } else if depth(world) == 4 { 0xff9000 }
+            else if world == 14 { 0x9500ff } else { 0x00ff44 }
+    }
+}
+
+

@@ -1,0 +1,15 @@
+Package {
+    name: "meadow"
+    version: "0.1.0"
+    entry: "meadow.main"
+    ffi: Ffi {
+        symbols: ["waveOut*", "GlobalAlloc", "GlobalFree", "RtlMoveMemory", "gl*", "wgl*", "GetModuleHandleA", "GetModuleFileNameW", "CreateFileW", "GetFileSizeEx", "ReadFile", "WriteFile", "CloseHandle", "MoveFileExW", "GetProcAddress", "SetWindowLongPtrA", "GetDC", "GetCapture", "GetCursorPos", "ClientToScreen", "SetCursorPos", "GetForegroundWindow", "GetTickCount", "GetClientRect", "SetCapture", "SetPixelFormat", "SetProcessDPIAware", "ReleaseCapture", "AdjustWindowRect", "CreateWindowExA", "ShowWindow", "ChoosePixelFormat", "PeekMessageA", "DispatchMessageA", "IsWindow", "ScreenToClient", "SwapBuffers", "Sleep", "QueryPerformance*"]
+        windows: Link {
+            libs: ["winmm", "user32", "gdi32", "opengl32"]
+            ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS"]
+        }
+    }
+}
+
+
+

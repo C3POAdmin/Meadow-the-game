@@ -1,0 +1,129 @@
+namespace meadow
+
+test "fifty machines start clear of walls and people" {
+    let blocks = fortress()
+    let rng = std.rand.seeded(41)
+    let group = populate(blocks,mut rng)
+    assert group.len() == 72
+    assert group[0].kind == .Soldier && group[0].x == 0.0 && group[0].y == 0.0
+    assert group[0].height == group[1].height
+    for i in 1..72 {
+        let p = group[i]
+        if i <= 21 {
+            assert p.kind == .Walker && p.height == group[0].height
+        } else {
+            assert p.kind == .Machine && p.height == group[0].height*3.0
+        }
+        let r = p.height*0.5
+        assert p.x <= -440.0-r || p.x >= 440.0+r || p.y <= -340.0-r || p.y >= 340.0+r
+        assert clear_path(group,i,p,0.0,0.0)
+        assert trace(blocks,p.x,p.y,0.0,0.0,p.height*0.5) > 1.0
+    }
+}
+
+test "lethal blue shots disable all kinds and never hit the owner" {
+    let blocks = fortress()
+    let rng = std.rand.seeded(77)
+    let kinds: Vec<Kind> = [.Walker,.Soldier,.Machine,.Beast]
+    for kind in kinds {
+        let group: Vec<Actor> = [actor(.Machine,0.0,0.0,0.0),actor(kind,90.0,0.0,0.0)]
+        let shots: Vec<Shot> = [launch(group[0],0,0.0)]
+        group[1].hp = 1
+        let sparks = advance(shots,blocks,mut group,0.6)
+        assert sparks[0].blue && sparks[0].flame > 0.0
+        assert group[1].fallen && !group[0].fallen
+        let pending: Vec<Shot> = []
+        move_group(mut group,blocks,mut rng,0.4, 85.0,true,300.0,0.0,true,mut pending)
+        assert group[1].tilt == 90.0 && group[1].x == 90.0 && group[1].y == 0.0
+        assert pending.is_empty()
+    }
+}
+
+test "wall blocks energy and rifle impacts expire" {
+    let blocks = fortress()
+    let kinds: Vec<Kind> = [.Soldier,.Machine]
+    for kind in kinds {
+        let group: Vec<Actor> = [actor(kind,300.0,190.0,0.0),actor(.Walker,480.0,190.0,0.0)]
+        let shots: Vec<Shot> = [launch(group[0],0,0.0)]
+        let sparks = advance(shots,blocks,mut group,1.0)
+        assert !group[1].fallen && sparks[0].flame > 0.0
+        assert sparks[0].x <= 384.0
+        assert advance(sparks,blocks,mut group,0.4).is_empty()
+    }
+}
+
+test "high projectile clears human and hits taller target" {
+    let blocks = fortress()
+    let group: Vec<Actor> = [actor(.Soldier,0.0,0.0,0.0),actor(.Walker,70.0,0.0,0.0),actor(.Machine,160.0,0.0,0.0)]
+    let shot = launch(group[0],0,0.0)
+    shot.z = 30.0
+    let shots: Vec<Shot> = [shot]
+    let sparks = advance(shots,blocks,mut group,0.4)
+    assert !group[1].fallen && group[2].hp == capacity(.Machine)-1 && sparks[0].flame > 0.0
+}
+
+test "body contact turns both participants" {
+    let blocks = fortress()
+    let rng = std.rand.seeded(12)
+    let group: Vec<Actor> = [actor(.Walker,0.0,0.0,0.0),actor(.Machine,36.5,0.0,3.14)]
+    let shots: Vec<Shot> = []
+    move_group(mut group,blocks,mut rng,0.1, 85.0,false,0.0,0.0,false,mut shots)
+    assert group[0].flash > 0.0 && group[1].flash > 0.0
+    assert clear_path(group,0,group[0],0.0,0.0)
+}
+
+test "walker still turns at first wall and finds exits" {
+    let blocks = fortress()
+    let rng = std.rand.seeded(12)
+    let group: Vec<Actor> = [actor(.Walker,165.0,-65.0,std.f64.atan2(-0.6,0.8))]
+    let shots: Vec<Shot> = []
+    for i in 0..240 { move_group(mut group,blocks,mut rng,0.1, 85.0,false,0.0,0.0,false,mut shots) }
+    assert group[0].flash > 0.0 && std.f64.cos(group[0].angle) < 0.0
+    for i in 0..30000 {
+        move_group(mut group,blocks,mut rng,0.1, 85.0,false,0.0,0.0,false,mut shots)
+        let p = group[0]
+        if p.x > 450.0 || p.x < -450.0 || p.y > 350.0 || p.y < -350.0 { return }
+    }
+    assert false
+}
+
+
+
+
+test "attack heading survives contact with a tower and another character" {
+    let blocks = fortress()
+    let rng = std.rand.seeded(12)
+    let shots: Vec<Shot> = []
+    let group: Vec<Actor> = [actor(.Soldier,450.0,70.0,0.0),actor(.Machine,354.0,70.0,1.2)]
+    move_group(mut group,blocks,mut rng,0.1,0.0,false,0.0,0.0,false,mut shots)
+    assert group[1].x <= 355.0 && group[1].angle == 0.0
+    group[0].x = 200.0
+    group[1].x = 0.0
+    group.push(actor(.Walker,37.0,70.0,3.141592654))
+    move_group(mut group,blocks,mut rng,0.1,0.0,false,0.0,0.0,false,mut shots)
+    assert group[1].x <= 1.0 && group[1].angle == 0.0
+    assert group[2].flash > 0.0
+}
+
+test "attack heading survives a walker bumping from behind" {
+    let blocks = fortress()
+    let rng = std.rand.seeded(19)
+    let shots: Vec<Shot> = []
+    let group: Vec<Actor> = [actor(.Soldier,200.0,0.0,0.0),actor(.Machine,0.0,0.0,1.0),actor(.Walker,3.8,-36.4,1.570796327)]
+    move_group(mut group,blocks,mut rng,0.1,0.0,false,0.0,0.0,false,mut shots)
+    assert group[2].flash > 0.0 && group[1].angle == 0.0
+}
+
+test "fallen actors allow walking straight over them" {
+    let rng = std.rand.seeded(17)
+    let shots: Vec<Shot> = []
+    let blocks = fortress()
+    for kind in [Kind.Machine,Kind.Walker,Kind.Beast] {
+        let group: Vec<Actor> = [actor(.Soldier,-60.0,0.0,0.0),actor(kind,0.0,0.0,0.0)]
+        assert !clear_path(group,0,group[0],120.0,0.0)
+        group[1].fallen = true
+        assert clear_path(group,0,group[0],120.0,0.0)
+        for _ in 0..20 { move_group(mut group,blocks,mut rng,0.1,0.0,true,200.0,0.0,false,mut shots) }
+        assert group[0].x > 60.0 && group[1].x == 0.0
+    }
+}

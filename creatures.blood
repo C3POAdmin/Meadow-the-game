@@ -1,0 +1,143 @@
+namespace meadow
+
+priv fn dinghy(angle: f64) needs { Gl } {
+    Gl.rotate(angle,0.0,0.0,1.0)
+    oval(-2.0,0.0,21.0,14.0,0x765eefff)
+    oval(0.0,0.0,18.0,12.0,0x14384b)
+    oval(0.0,0.0,16.8,11.0,0xff9325)
+    oval(0.0,0.0,13.4,8.0,0x593c30)
+    for i in 0..2 {
+        let s: f64 = if i == 0 { -1.0 } else { 1.0 }
+        limb(-9.0,s*9.0,7.0,s*9.0,0.8,0xffeecd)
+        limb(-13.0,s*9.0,-7.0,s*9.0,1.4,0xf9c981)
+    }
+    Gl.rotate(-angle,0.0,0.0,1.0)
+}
+
+priv fn beast(p: Actor) needs { Gl } {
+    Gl.rotate(p.angle*57.295779513+p.tilt,0.0,0.0,1.0)
+    let size = p.height/40.0
+    Gl.scale(size,size*(1.0-p.tilt/155.0),1.0)
+    let gait_wave = if p.fallen { 0.0 } else { std.f64.sin(p.stride) }
+    oval(-1.0,2.0,19.0,16.0,0x5520132a)
+    if p.world == 1 {
+        // A coal shell splits into glowing plates.
+        for i in 0..7 {
+            let a = i.to_f64()*0.8976
+            oval(14.0*std.f64.cos(a),14.0*std.f64.sin(a),6.0,6.0,0x331828)
+        }
+        oval(0.0,0.0,17.0,16.0,0xff5720)
+        oval(-3.0,0.0,12.5,13.0,0x421e31)
+        oval(-6.0,0.0,6.0+gait_wave,7.0,0xffad24)
+        oval(9.0,0.0,8.0,12.0,0x28182a)
+    } else if p.world == 2 {
+        // Reef leviathan with trailing arms and a ridged mantle.
+        for i in 0..7 {
+            let y = (i.to_f64()-3.0)*4.0
+            let wave = 3.0*std.f64.sin(p.stride+i.to_f64())
+            limb(-3.0,y,-16.0,y*1.2+wave,2.3,0x11294c)
+            limb(-16.0,y*1.2+wave,-24.0,y*1.45-wave,1.25,0x49e0cb)
+        }
+        oval(3.0,0.0,17.0,17.0,0x12234c)
+        oval(2.0,0.0,15.0,14.0,0x6446a6)
+        for i in 0..3 {
+            oval(i.to_f64()*5.0-7.0,0.0,2.5,11.0-i.to_f64()*2.0,0x39bebe)
+        }
+    } else if p.world == 3 {
+        // Sand scorpion.
+        for i in 0..2 {
+            let s: f64 = if i == 0 { -1.0 } else { 1.0 }
+            for j in 0..3 {
+                let x = j.to_f64()*6.0-8.0
+                limb(x,s*6.0,x+gait_wave*s*3.0,s*15.0,1.4,0x522537)
+            }
+            limb(6.0,s*6.0,13.0,s*13.0,2.0,0x502336)
+            oval(15.0,s*13.0,6.0,4.0,0x8a2c26)
+        }
+        limb(-6.0,0.0,-18.0,gait_wave*3.0,3.7,0x592138)
+        oval(-18.0,gait_wave*3.0,3.0,3.0,0xffdf60)
+        oval(0.0,0.0,14.0,9.0,0x542334)
+        oval(0.0,0.0,9.0,6.0,0xad4325)
+    } else {
+        // A floating eye with a rotating crown of jointed tendrils.
+        for i in 0..8 {
+            let a = i.to_f64()*0.785398+p.stride*0.18
+            let x = std.f64.cos(a)*19.0
+            let y = std.f64.sin(a)*19.0
+            limb(0.0,0.0,x,y,2.5,0x1c163a)
+            oval(x,y,2.6,2.6,0x48ffd9)
+        }
+        oval(0.0,0.0,15.0,15.0,0x181232)
+        oval(0.0,0.0,12.0,12.0,0xe257f7)
+        oval(3.0,0.0,9.5,9.5,0x271436)
+    }
+    if p.fallen { return }
+    if p.world == 4 {
+        oval(5.0,0.0,4.0,8.0,0x62ffdc)
+        oval(6.0,0.0,2.0,5.0,0x241432)
+    } else {
+        for i in 0..2 {
+            let y: f64 = if i == 0 { -5.0 } else { 5.0 }
+            oval(11.0,y,4.0,3.6,0x181328)
+            oval(12.0,y,2.5,2.3,0xffeb75)
+        }
+    }
+}
+
+// Work in hull coordinates. Each oar pivots at the rail, with the hand
+// and blade on opposite ends of the same shaft.
+priv fn rower(p: Actor) needs { Gl } {
+    let degrees = p.angle*57.295779513
+    dinghy(degrees)
+    Gl.rotate(degrees,0.0,0.0,1.0)
+    let soldier = p.kind == .Soldier
+    let ink: u32 = 0x272333
+    let sleeve: u32 = if soldier { 0x737d4b } else { 0x35b6b6 }
+    let phase = rowing_phase(p)
+    let swing = 0.69*std.f64.cos(phase)
+    let along = std.f64.sin(swing)
+    let across = std.f64.cos(swing)
+    let lean = if p.fallen { -6.0 } else { -1.0-1.6*along }
+    oval(lean,0.0,6.2,7.6,ink)
+    oval(lean,0.0,5.4,6.9,sleeve)
+    if soldier {
+        limb(3.0,5.5,15.0,5.5,0.95,0x3b291d)
+        limb(12.0,5.5,18.0,5.5,0.5,0x32373a)
+    }
+    for i in 0..2 {
+        let side: f64 = if i == 0 { -1.0 } else { 1.0 }
+        let rail = side*10.5
+        let hx = -5.2*along
+        let hy = rail-side*5.2*across
+        let bx = 17.0*along
+        let by = rail+side*17.0*across
+        let root_x = 10.5*along
+        let root_y = rail+side*10.5*across
+        let width = 1.45+0.48*std.f64.sin(phase)
+        oval(0.0,rail,1.8,1.8,ink)
+        limb(hx,hy,bx,by,1.12,0x492c24)
+        limb(hx,hy,bx,by,0.68,0xffc679)
+        limb(root_x,root_y,bx,by,width+0.4,0x553029)
+        limb(root_x,root_y,bx,by,width,0xe89a47)
+        limb(root_x,root_y,bx,by,0.4,0xffdd94)
+        let elbow = lean-3.0-1.5*along
+        limb(lean,side*3.8,elbow,side*7.3,2.15,ink)
+        limb(elbow,side*7.3,hx,hy,2.1,ink)
+        limb(lean,side*3.8,elbow,side*7.3,1.65,sleeve)
+        limb(elbow,side*7.3,hx,hy,1.55,sleeve)
+        oval(hx,hy,1.55,1.55,0xffba79)
+    }
+    Gl.translate(lean-p.tilt*0.045,p.tilt*0.05,0.0)
+    Gl.rotate(p.tilt,0.0,0.0,1.0)
+    if soldier {
+        Gl.scale(0.83,0.83,1.0)
+        helmet()
+    } else {
+        oval(0.0,0.0,5.5,5.4,ink)
+        oval(0.0,0.0,4.9,4.8,0xe33d2c)
+        oval(4.2,0.0,2.2,4.0,0x912825)
+        oval(4.6,0.0,1.8,3.6,0xff5433)
+        oval(-1.5,-1.6,2.8,2.3,0xff6040)
+        oval(0.0,0.0,0.9,0.9,0xffbe48)
+    }
+}

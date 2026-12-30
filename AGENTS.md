@@ -1,0 +1,39 @@
+# Meadow
+
+Use Blood for game code and project tooling. Read the installed Blood skill before editing Blood. Follow the [upstream agent guide](https://github.com/anomalyco/blood/blob/dev/AGENTS.md) where applicable to application work. Local references live under ~/.blood/ in AGENTS.md, style.md and invariants.md. Compiler CI and release procedures apply only to work in the compiler repository.
+
+## README and releases
+
+Keep the README short and stable. Change it only when the game description or download information needs updating. Release notes list only new player-facing features. Keep coding instructions, development guidelines, regression discussions and project ethos out of both the README and release notes.
+
+## Short iterations
+
+Follow Blood's prescribed short iteration guidelines.
+
+1. Identify the observable result. Inspect existing code and use blood map or blood show --docs to find reusable APIs. Pick the smallest change that can demonstrate the result.
+2. Add a focused test or reproduce the failure. For gameplay, separate deterministic state updates from rendering and input so rules can be tested quickly.
+3. Edit and run blood test -k 'name' path/to/file_tests.blood. Keep the store warm. Blood tracks edits and checks code reached by selected tests. Iterate on failures immediately. Broaden tests as shared behavior changes.
+4. Finish each task with the relevant tests, blood check and blood lint. For binaries run blood build and exercise the changed behavior, including main and visible game interactions where applicable. Fix failures and repeat affected checks. Report what worked and what remains unverified.
+
+## Keep changes maintainable
+
+- Give each rule one owner. Extend that implementation and update callers, tests and docs together.
+- Use explicit pub and priv visibility, declare effects and failures, and keep ownership clear. Avoid unsafe code.
+- Profile before optimizing and measure the same workload afterward.
+- If repeated attempts hit the same obstacle, revisit the design and isolate the cause before adding workarounds.
+
+On this Windows installation, if a running shell predates setup, prepend the tool directories for that session with PowerShell:
+
+    $env:Path = "$HOME\.blood\bin;$HOME\.blood\llvm\bin;$env:Path"
+
+## Blood first
+
+Before choosing an implementation, check the installed Blood skill, standard library, packages and target platform support. Use Blood for all project code, including native bindings. Check what dependencies actually compile. Prefer direct Blood extern services for OS APIs when a package would require other source languages. Only depart from Blood when necessary. If feasibility, performance or tradeoffs make that decision borderline, explain the evidence and ask Chris to decide before taking that path.
+
+## Character visuals
+
+Show fallen characters through their pose and animation. Never add an X marker to any fallen character, including future characters.
+
+## Zoomed-out rendering
+
+Apply anti-aliasing and smooth subpixel movement to all new artwork by default. Use the filtered character atlas for moving actors and cached mipmaps for static scenery. Keep full detail at close zoom. Invalidate scenery caches when their content changes.

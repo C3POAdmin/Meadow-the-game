@@ -1,0 +1,130 @@
+namespace meadow
+
+// Layered armour, exposed joints and a single illuminated visor.
+priv fn plate(x: f64,y: f64,w: f64,h: f64,c: u32) needs { Gl } {
+    box(x,y,w,h,0x151927)
+    box(x,y-0.4,w-1.0,h-1.0,c)
+    box(x,y-h+1.4,w-1.3,0.5,0x9eafb5)
+}
+
+priv fn machine(p: Actor,view: f64) needs { Gl } {
+    if p.fallen {
+        collapse(p,view)
+        return
+    }
+    let light: u32 = 0x4ef5ff
+    let stride = 4.0*std.f64.sin(p.stride)
+    let front = std.f64.sin(view)
+    let profile = std.f64.cos(view)
+    let look = 5.0*profile
+    let width = 1.0-0.34*profile*profile
+    oval(2.0,23.0,22.0,5.0,0x59202724)
+    Gl.begin(7)
+    for i in 0..2 {
+        let s: f64 = if i == 0 { -1.0 } else { 1.0 }
+        let lift = std.f64.max(0.0,stride*s)
+        let x = s*(8.0*width+stride*profile)
+        box(s*7.0,10.0,3.6,10.0,0x151927)
+        plate(x,17.0-lift,5.0,7.0,0x445367)
+        plate(x+look,23.0-lift,6.5,3.5,0x313948)
+        box(x,14.0-lift,3.0,1.0,0xf28b35)
+        box(s*17.0*width,-1.0,3.8,10.0,0x151927)
+        plate(s*17.0*width,-10.0,6.5,7.0,0x58687c)
+        box(s*17.0*width,-10.0,4.0,1.6,0xf78b32)
+        plate(s*19.0*width+look*0.5,6.0-s*stride+front*3.0,5.5,7.0,0x354056)
+    }
+    plate(0.0,4.0,9.0,5.0,0x333648)
+    plate(0.0,-5.0,12.0,9.0,0x49586e)
+    if front < -0.1 {
+        plate(-look,-4.0,7.0,8.0,0x242d40)
+        for i in 0..3 { box(-look,-8.0+i.to_f64()*3.5,5.0,0.85,0x8996a0) }
+    } else {
+        box(look,-5.0,7.0*width,5.0,0x18213a)
+        for i in 0..3 { box(look+(-4.0+i.to_f64()*4.0)*width,-5.0,1.0,3.0,light) }
+    }
+    box(look-6.0,-22.0,1.0,5.0,0x171e30)
+    box(look+6.0,-22.0,1.0,5.0,0x171e30)
+    plate(look,-17.0,9.0,6.5,0x556679)
+    let eye = look+profile*3.0
+    if front > -0.55 {
+        box(eye,-17.0+front*2.0,7.0*width,3.5,0x10162c)
+        box(eye,-17.0+front*2.0,6.0*width,1.5,light)
+    } else {
+        box(look,-17.0,5.0,1.0,0x283341)
+        box(look,-14.0,2.5,0.8,0xf78b32)
+    }
+    Gl.end()
+    for side in 0..2 {
+        let s: f64 = if side == 0 { -1.0 } else { 1.0 }
+        oval(s*19.0*width+look*0.5,6.0-s*stride+front*3.0,4.4,4.4,0x11162a)
+        oval(s*19.0*width+look*0.5,6.0-s*stride+front*3.0,2.4+10.0*p.recoil,2.4+10.0*p.recoil,light)
+    }
+    if front > -0.55 { oval(eye,-17.0+front*2.0,2.3,2.3,0xedffff) }
+}
+
+priv fn plasma(b: Shot,tint: u32) needs { Gl } {
+    let highlight = ((tint >> 1) & 0x7f7f7f)+0x808080
+    if b.flame > 0.0 {
+        let f = b.flame/0.32
+        let r = 22.0*std.f64.sqrt(f)
+        oval(b.x,b.y,r*1.4,r*1.4,0x55000000 | tint)
+        oval(b.x,b.y,r,r,0xa5000000 | tint)
+        for i in 0..9 {
+            let a = i.to_f64()*0.69813
+            let dx = std.f64.cos(a)
+            let dy = std.f64.sin(a)
+            let d = 29.0-17.0*f
+            limb(b.x+d*dx,b.y+d*dy,b.x+(d+8.0*f)*dx,b.y+(d+8.0*f)*dy,1.5*f,highlight)
+        }
+        oval(b.x,b.y,r*0.65,r*0.65,tint)
+        oval(b.x,b.y,r*0.34,r*0.34,0xffffff)
+    } else {
+        limb(b.x,b.y,b.x-14.0*b.vx,b.y-14.0*b.vy,4.0,0xbb000000 | tint)
+        oval(b.x,b.y,10.0,10.0,0x63000000 | tint)
+        oval(b.x,b.y,7.8,7.8,0x10132a)
+        oval(b.x,b.y,6.5,6.5,tint)
+        oval(b.x,b.y,3.7,3.7,highlight)
+        oval(b.x,b.y,2.0,2.0,0xffffff)
+    }
+}
+
+
+
+// Slide each rigid plate along a straight path. No angular interpolation.
+priv fn collapse(p: Actor,view: f64) needs { Gl } {
+    let f = p.tilt/90.0
+    let t = f*f
+    let keep = 1.0-t
+    let dx = std.f64.cos(p.angle)*t
+    let dy = std.f64.sin(p.angle)*t
+    let side_x = if dy > 0.0 { dy } else { -dy }
+    let side_y = if dy > 0.0 { -dx } else { dx }
+    let profile = std.f64.cos(view)
+    let width = 1.0-0.34*profile*profile
+    let chest_x = dx*8.0
+    let chest_y = dy*8.0-5.0*keep
+    oval(4.0*dx,23.0*keep+4.0*dy,22.0,5.0+12.0*t,0x62202724)
+    for i in 0..2 {
+        let s: f64 = if i == 0 { -1.0 } else { 1.0 }
+        let foot_x = s*(8.0*width*keep+side_x*9.0)-17.0*dx
+        let foot_y = 22.0*keep+s*side_y*9.0-17.0*dy
+        let arm_x = s*(18.0*width*keep+side_x*20.0)+12.0*dx
+        let arm_y = 5.0*keep+s*side_y*20.0+12.0*dy
+        limb(0.0,3.0*keep,foot_x,foot_y,4.5,0x1a202e)
+        limb(chest_x,chest_y,arm_x,arm_y,5.0,0x252b3b)
+        Gl.begin(7)
+        plate(foot_x,foot_y,6.0,4.0,0x394356)
+        plate(arm_x,arm_y,6.0,6.0,0x354056)
+        box(arm_x,arm_y,3.5,1.3,0xe58135)
+        Gl.end()
+    }
+    Gl.begin(7)
+    plate(chest_x,chest_y,12.0,9.0,0x434e60)
+    for i in 0..3 { box(chest_x,chest_y-3.0+i.to_f64()*3.0,7.0,0.9,0x192032) }
+    let head_x = 5.0*profile*keep+23.0*dx
+    let head_y = -17.0*keep+23.0*dy
+    plate(head_x,head_y,8.0,6.0,0x515c6c)
+    box(head_x,head_y,6.0,2.0,0x141827)
+    Gl.end()
+}
+

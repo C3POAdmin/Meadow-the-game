@@ -1,0 +1,32 @@
+namespace meadow
+
+test "ranking highlights new ties and shows the current section" {
+    let board: Vec<ResultRow> = []
+    for i in 1..=10 {
+        assert insert_score(mut board,ResultRow { points: i*10,kills: i,worlds: 1,seconds: 75 }) == 1
+    }
+    assert insert_score(mut board,ResultRow { points: 45,kills: 2,worlds: 3,seconds: 82 }) == 7
+    assert board.len() == 11 && board[6].points == 45 && board[9].points == 20
+    assert insert_score(mut board,ResultRow { points: 1,kills: 1,worlds: 1,seconds: 9 }) == 12
+    assert insert_score(mut board,ResultRow { points: 45,kills: 5,worlds: 2,seconds: 34 }) == 7
+    assert board[6].kills == 5 && board[7].kills == 2
+    assert section_start(23,40) == 18 && section_start(12,13) == 3 && section_start(1,13) == 0
+    let decoded = decode_scores(encode_scores(board))
+    assert decoded.len() == 13 && decoded[6].seconds == 34 && decoded[7].worlds == 3
+}
+
+test "ranking retry and exit use the scaled button bounds" {
+    assert result_action(-170.0,360.0,1.0) == .Exit
+    assert result_action(85.0,180.0,0.5) == .Retry
+    assert result_action(0.0,0.0,1.0) == .None
+}
+
+
+test "ranking ignores queued shots and the first half second of clicks" {
+    assert !result_click(1000,999)
+    assert !result_click(1000,1000)
+    assert !result_click(1000,1499)
+    assert result_click(1000,1500)
+    assert !result_click(4294967200,300)
+    assert result_click(4294967200,404)
+}
