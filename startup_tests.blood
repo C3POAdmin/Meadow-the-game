@@ -1,0 +1,32 @@
+namespace meadow
+
+test "release versions compare numeric components" {
+    assert version_code("v0.1") == version_code("0.1.0")
+    assert version_code("v0.10") > version_code("v0.9.12")
+    assert version_code("v1.0") > version_code("v0.99")
+    assert version_code("v0.1.1") > version_code("v0.1")
+    assert version_code("v0.2-beta") == 0
+    assert version_code("1..0") == 0
+    assert version_code("v1.0.0.2") == 0
+    assert version_code("v999999999999999999999.2") == 0
+}
+
+test "release page compares only the project release metadata" {
+    assert page_tag("hello <meta property=\"og:url\" content=\"/C3POAdmin/Meadow-the-game/releases/tag/v0.2\" />") == "v0.2"
+    assert page_tag("<meta property=\"og:url\" content=\"https://github.com/C3POAdmin/Meadow-the-game/releases/tag/v1.2.3\" />") == "v1.2.3"
+    assert page_tag("<title>v3.0</title>") == ""
+    assert page_tag("not available") == ""
+}
+
+test "release bypass works before and after connection failure" {
+    assert start_hit(155.0,176.0,.Checking) == .Bypass
+    assert start_hit(155.0,176.0,.Unavailable) == .Bypass
+    assert start_hit(155.0,176.0,.Newer) == .Bypass
+    assert start_hit(-155.0,176.0,.Checking) == .Wait
+    assert start_hit(-155.0,176.0,.Unavailable) == .Retry
+    assert start_hit(-155.0,176.0,.Newer) == .Download
+    assert start_hit(-155.0,176.0,.Current) == .Wait
+    assert release_state("") == .Unavailable
+    assert release_state(game_version()) == .Current
+    assert release_state("v99999.0") == .Newer
+}

@@ -3,6 +3,7 @@ namespace meadow
 @derive(Copy) priv struct Drag { priv active: bool, priv fire: bool, priv moved: bool, priv x: i32, priv y: i32 }
 
 priv extern service Win {
+    fn browse(hwnd: u64,verb: std.ffi.CStr,url: std.ffi.CStr,args: u64,dir: u64,show: i32) -> i64 = "ShellExecuteA"
     fn module_path(module: u64,@ptr mut path: [u16],size: u32) -> u32 = "GetModuleFileNameW"
     fn file(@ptr path: [u16],access: u32,share: u32,security: u64,mode: u32,flags: u32,template: u64) -> i64 = "CreateFileW"
     fn file_size(handle: i64,mut size: i64) -> i32 = "GetFileSizeEx"

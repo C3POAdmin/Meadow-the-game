@@ -11,15 +11,12 @@ priv fn camera(pos: f64, drag: f64, cursor: f64, old: f64, scale: f64, half: f64
 }
 
 pub fn main() -> u8 {
-    provide { Win, Gl, Wave } {
+    provide { Win, Gl, Wave, Web, std.tasks.PoolTasks } {
         let window = open()
         if window == 0 { return 1 }
         orbit_textures()
-        let board = load_scores()
         let full = true
-        while play_round(window,mut full,mut board) {
-            let _ = Win.release()
-        }
+        startup(window,mut full)
     }
     0
 }
