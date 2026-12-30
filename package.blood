@@ -1,6 +1,6 @@
 Package {
     name: "meadow"
-    version: "0.3.0"
+    version: "0.4.0"
     entry: "meadow.main"
     ffi: Ffi {
         symbols: ["CreateCompatibleDC", "CreateCompatibleBitmap", "CreateFontA", "SelectObject", "DeleteObject", "DeleteDC", "DrawTextA", "GetDIBits", "PatBlt", "WinHttp*", "ShellExecuteA", "waveOut*", "GlobalAlloc", "GlobalFree", "RtlMoveMemory", "gl*", "wgl*", "GetModuleHandleA", "GetModuleFileNameW", "CreateFileW", "GetFileSizeEx", "ReadFile", "WriteFile", "CloseHandle", "MoveFileExW", "GetProcAddress", "SetWindowLongPtrA", "GetDC", "GetCapture", "GetCursorPos", "ClientToScreen", "SetCursorPos", "GetForegroundWindow", "GetTickCount", "GetClientRect", "SetCapture", "SetPixelFormat", "SetProcessDPIAware", "ReleaseCapture", "GetSystemMetrics", "SetWindowPos", "MonitorFromWindow", "GetMonitorInfoW", "SendMessageA", "CreateWindowExA", "ShowWindow", "ChoosePixelFormat", "PeekMessageA", "DispatchMessageA", "IsWindow", "ScreenToClient", "SwapBuffers", "Sleep", "QueryPerformance*"]
