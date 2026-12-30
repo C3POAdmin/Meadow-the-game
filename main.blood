@@ -24,6 +24,9 @@ pub fn main() -> u8 {
 
 priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>) -> bool needs { Win, Gl, Wave } {
     grass()
+    stone_texture(13)
+    stone_texture(14)
+    stone_texture(15)
     clouds()
     atlas()
     let audio = mixer()

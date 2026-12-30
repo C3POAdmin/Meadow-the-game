@@ -1,0 +1,133 @@
+namespace meadow
+
+// Fractured stone. The two nearest mineral cells define a fissure between slabs.
+priv fn fracture(x: f64,y: f64) -> (f64,f64,f64) {
+    let ix = x.to_u32()
+    let iy = y.to_u32()
+    let first = 9.0
+    let second = 9.0
+    let light = 0.0
+    for j in 0..3 {
+        for i in 0..3 {
+            let a = ix+i.to_u32()-1
+            let b = iy+j.to_u32()-1
+            let n = hash(a,b)
+            let dx = x-a.to_f64()-0.14-0.72*(n&255).to_f64()/255.0
+            let dy = y-b.to_f64()-0.14-0.72*((n>>8)&255).to_f64()/255.0
+            let d = dx*dx+dy*dy
+            if d < first {
+                second = first
+                first = d
+                light = ((n>>16)&255).to_f64()/255.0-0.34*dx-0.4*dy
+            } else if d < second { second = d }
+        }
+    }
+    (light,second-first,first)
+}
+
+priv fn rim_wear(front: f64,back: f64,variation: f64) -> f64 {
+    let width = clamp(0.16+variation,0.06,0.31)
+    let t = clamp(1.0-std.f64.min(front,back)/width,0.0,1.0)
+    t*t*(3.0-2.0*t)
+}
+
+priv fn sunlit_stone(value: f64) -> f64 { 205.0+0.55*(value-182.0) }
+
+priv fn stone_texture(id: u32) needs { Gl } {
+    let cliff = id != 13
+    let pixels = Vec.filled<u8>(4194304,0)
+    for row in 0..1024 {
+        let y = (511.5-row.to_f64())/410.0
+        for col in 0..1024 {
+            let x = (col.to_f64()-511.5)/410.0
+            let a = col.to_u32()+id*379
+            let b = row.to_u32()+id*157
+            let u = std.f64.abs(x)
+            let v = std.f64.abs(y)
+            let outline = if cliff { std.f64.max(std.f64.max(u,v),u+v-0.62) } else { std.f64.hypot(x,y) }
+            if outline > 1.24 { continue }
+            let coarse = noise(a,b,128)-0.5
+            let medium = noise(a,b,32)-0.5
+            let small = noise(a,b,8)-0.5
+            let grit = noise(a,b,1)-0.5
+            let rough = 0.065*coarse+0.05*medium+0.023*small+0.006*grit
+            let edge = outline+rough*if cliff { 1.28 } else { 1.6 }
+            let p = 4*(row*1024+col)
+            if edge > 1.0 {
+                let shadow = clamp((1.08+0.05*x+0.084*y-edge)*8.0,0.0,1.0)
+                pixels[p+3] = (141.0*shadow).to_u8()
+                continue
+            }
+            let shelf = if cliff { std.f64.min(0.03,0.66-u)+0.39*coarse+0.17*medium+0.052*small+0.11*(noise(a,87,256)-0.5) }
+                else { 0.27-u*u*0.56+rough*3.2+0.18*x }
+            let face = y > shelf
+            let stretch = if cliff { 10.0 } else { 1.7 }
+            let tx = 32.0+id.to_f64()*7.0+stretch*(x+rough*0.44+0.025*y)
+            let ty = 25.0+y*(if face { 1.45 } else { 4.3 })+rough
+            let (facet,gap,dist) = fracture(tx,ty)
+            let seam = clamp(1.0-gap*24.0,0.0,1.0)
+            let value = 155.0+53.0*facet+46.0*coarse-40.0*dist-16.0*x-25.0*y
+            if face {
+                let depth = (y-shelf)/(1.0-shelf)
+                let beds = 12.0+5.0*y+0.55*coarse+0.16*medium+0.07*small+0.19*facet
+                let layer = if cliff { beds-beds.to_u64().to_f64() } else { 0.5 }
+                let fluting = noise(a,b/8,16)-0.5
+                value = 88.0+66.0*facet-52.0*depth+52.0*fluting-26.0*layer
+                if layer < 0.09 { value += 33.0 }
+                if layer > 0.90 { value -= 29.0 }
+                if cliff { value += 47.0*clamp(1.0-depth/0.12,0.0,1.0) }
+                else if depth < 0.038 { value += 54.0 }
+                if depth > 0.9 { value *= 0.7 }
+            }
+            value += 28.0*medium+24.0*small+23.0*grit-61.0*seam
+            if cliff && !face {
+                let wear = rim_wear(shelf-y,1.0-edge,0.19*medium+0.11*small+0.02*grit)
+                value = sunlit_stone(value)
+                if wear > 0.0 {
+                    // Break the lip into irregular stone chips along the weathered rim.
+                    let (chip,gap,dist) = fracture(42.0+22.0*x+rough*2.0,32.0+9.0*y+rough)
+                    let split = clamp(1.0-gap*12.0,0.0,1.0)
+                    let stone = 144.0+60.0*chip-42.0*dist-55.0*split+34.0*small+29.0*grit
+                    value += wear*(stone-value)+15.0*wear*(1.0-wear)
+                    value -= 40.0*clamp((edge-0.938)/0.062,0.0,1.0)
+                }
+            } else if cliff { value *= 1.0-0.44*clamp((edge-0.935)/0.065,0.0,1.0) }
+            else if edge > 0.97 { value *= if y+x < -0.2 { 1.15 } else { 0.55 } }
+            let cool = if face { 10.0 } else { -8.0 }
+            pixels[p] = clamp(value+7.0,22.0,255.0).to_u8()
+            pixels[p+1] = clamp(value,19.0,255.0).to_u8()
+            pixels[p+2] = clamp(value+cool,26.0,255.0).to_u8()
+            pixels[p+3] = 255
+        }
+    }
+    terrain_texture(id,move pixels)
+}
+
+priv fn draw_outcrops(blocks: [Block],world: u64,cx: f64,cy: f64,z: f64,w: f64,h: f64) needs { Gl } {
+    let tint = if world == 0 { 0xfffdf4u32 } else { ((hue(world)>>1)&0x7f7f7f)+0x808080 }
+    Gl.enable(0x0de1)
+    for i in castle_count(blocks)..(blocks.len()-1) {
+        let b = blocks[i]
+        let x = cx+b.x*z
+        let y = cy+b.y*z
+        let rx = b.rx*z*512.0/410.0
+        let ry = b.ry*z*512.0/410.0
+        let rise = if b.feature == .Cliff { rx*cliff_slope(b) } else { 0.0 }
+        if std.f64.abs(x-w) > w+rx || std.f64.abs(y-h) > h+ry+std.f64.abs(rise) { continue }
+        let id: u32 = if b.feature == .Rock { 13 } else { 14+(i%2).to_u32() }
+        Gl.bind(0x0de1,id)
+        let flip = if i%3 == 0 { 1.0 } else { 0.0 }
+        Gl.begin(7)
+        paint(tint)
+        Gl.uv(flip,1.0)
+        Gl.point(x-rx,y-ry-rise)
+        Gl.uv(1.0-flip,1.0)
+        Gl.point(x+rx,y-ry+rise)
+        Gl.uv(1.0-flip,0.0)
+        Gl.point(x+rx,y+ry+rise)
+        Gl.uv(flip,0.0)
+        Gl.point(x-rx,y+ry-rise)
+        Gl.end()
+    }
+    Gl.disable(0x0de1)
+}

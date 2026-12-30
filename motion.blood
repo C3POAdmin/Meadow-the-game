@@ -33,6 +33,10 @@ priv fn trace(blocks: [Block], x: f64, y: f64, dx: f64, dy: f64, radius: f64) ->
 priv fn trace_at(blocks: [Block], x: f64, y: f64, dx: f64, dy: f64, radius: f64, z: f64) -> f64 {
     let first: f64 = 2.0
     for b in blocks {
+        if b.feature == .Rock || b.feature == .Cliff {
+            first = std.f64.min(first,rock_hit(b,x-b.x,y-b.y,dx,dy,radius))
+            continue
+        }
         let height: f64 = if b.rx == b.ry { 96.0 } else { 64.0 }
         if z-radius > height { continue }
         let left = b.x - b.rx - radius - x

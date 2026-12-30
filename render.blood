@@ -65,12 +65,13 @@ priv fn draw(w: f64, h: f64, x: f64, y: f64, zoom: f64, blocks: [Block], group: 
     Gl.point(0.0,2.0*h)
     Gl.end()
     Gl.disable(0x0de1)
+    draw_outcrops(blocks,world,w-x*zoom,h-y*zoom,zoom,w,h)
     if cached && zoom <= 2.5 {
         filtered_scenery(w-x*zoom,h-y*zoom,zoom,3)
     } else {
         Gl.translate(w-x*zoom,h-y*zoom,0.0)
         Gl.scale(zoom,zoom,1.0)
-        citadel(blocks[0..blocks.len()-1],world)
+        citadel(blocks[0..castle_count(blocks)],world)
     }
     let shop = blocks[blocks.len()-1]
     let sx = (shop.x-x)*zoom
