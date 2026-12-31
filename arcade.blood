@@ -1,20 +1,33 @@
 namespace meadow
 
-@derive(Copy,Eq) priv enum Challenge { Spin, Strike, Lock, Range, Stack, Shield, Knife, Gravity, Wire }
-priv struct GameBag { priv pool: Vec<Challenge>,priv last: Challenge,priv started: bool }
+@derive(Copy,Eq) priv enum Challenge { Spin, Strike, Lock, Range, Stack, Shield, Knife, Gravity, Wire, Slots, Chests, Dice, Scratch, Plinko, Cards, Lottery }
+priv struct GameBag { priv skill: GamePool,priv chance: GamePool }
+priv struct GamePool { priv pool: Vec<Challenge>,priv last: Challenge,priv started: bool }
 
-priv fn game_bag() -> GameBag { GameBag { pool: [],last: .Spin,started: false } }
+priv fn game_pool() -> GamePool { GamePool { pool: [],last: .Spin,started: false } }
+priv fn game_bag() -> GameBag { GameBag { skill: game_pool(),chance: game_pool() } }
+
+priv fn chances() -> Vec<Challenge> {
+    [.Spin,.Slots,.Chests,.Dice,.Scratch,.Plinko,.Cards,.Lottery]
+}
+
+priv fn is_chance(kind: Challenge) -> bool {
+    match kind {
+        .Spin | .Slots | .Chests | .Dice | .Scratch | .Plinko | .Cards | .Lottery => true,
+        _ => false
+    }
+}
 
 priv fn skills() -> Vec<Challenge> {
     [.Strike,.Lock,.Range,.Stack,.Shield,.Knife,.Gravity,.Wire]
 }
 
-priv fn draw_skill(mut bag: GameBag,mut rng: std.rand.Rng) -> Challenge {
+priv fn draw_from(mut bag: GamePool,mut rng: std.rand.Rng,move games: Vec<Challenge>) -> Challenge {
     let refill = bag.pool.is_empty()
-    if refill { bag.pool = skills() }
+    if refill { bag.pool = move games }
     // Exclude the previous draw only at the boundary between bags.
     let limit = bag.pool.len()
-    if refill && bag.started {
+    if refill && bag.started && limit > 1 {
         limit -= 1
         for i in 0..limit {
             if bag.pool[i] == bag.last {

@@ -153,7 +153,7 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>,mut bag:
             }
             playback(mut output,mut audio,1.0)
             draw(w,h,x,y,zoom,blocks,group,shots,time,birds,cached,full)
-            spin_menu(spin,group[0],w,h,mx,my)
+            spin_menu(spin,group[0],bag,w,h,mx,my)
             let _ = present(full,w,h,mx,my,pause)
             continue
         }

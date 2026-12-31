@@ -335,7 +335,7 @@ priv fn splash(w: f64,h: f64,time: f64,castle: bool,progress: u64,attempt: u64,t
     }
     start_button(155.0,startup_label(state),0x55edb1,hover == .Bypass || hover == .Close)
     Gl.translate(0.0,318.0,0.0)
-    filmstrips()
+    filmstrips(game_bag())
 }
 
 // Releases carry the artwork in the EXE. Local builds read the same ICO from disk.

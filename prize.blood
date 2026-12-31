@@ -4,6 +4,7 @@ namespace meadow
 @derive(Copy) priv struct Prize { priv kind: Supply, priv amount: u64 }
 priv struct Spin {
     priv skill: Trial
+    priv chance: ChanceRound
     priv earned: Prize
     priv items: Vec<Prize>
     priv phase: SpinPhase
@@ -15,7 +16,7 @@ priv struct Spin {
 }
 
 priv fn empty_spin() -> Spin {
-    Spin { skill: trial(.Spin,0),earned: Prize { kind: .Empty,amount: 0 },items: [],phase: .Ready,elapsed: 0.0,steps: 0.0,clicks: 0,kick: 0.0,whoosh: false }
+    Spin { chance: empty_chance(),skill: trial(.Spin,0),earned: Prize { kind: .Empty,amount: 0 },items: [],phase: .Ready,elapsed: 0.0,steps: 0.0,clicks: 0,kick: 0.0,whoosh: false }
 }
 
 priv fn prize_options(p: Actor) -> Vec<Supply> {
@@ -35,6 +36,7 @@ priv fn bonus_for(game: Challenge,mut rng: std.rand.Rng,p: Actor) -> Spin {
     if game == .Spin { return new_spin(mut rng,p) }
     let bonus = empty_spin()
     bonus.skill = trial(game,(rng.unit()*1000000.0).to_u32())
+    if is_chance(game) { deal_chance(mut bonus,mut rng,p) }
     bonus
 }
 
@@ -49,12 +51,7 @@ priv fn new_spin(mut rng: std.rand.Rng,p: Actor) -> Spin {
             spin.items.push(Prize { kind: kind,amount: amount })
         }
     }
-    for i in 1..spin.items.len() {
-        let j = (rng.unit()*(i+1).to_f64()).to_u64()
-        let tmp = spin.items[i]
-        spin.items[i] = spin.items[j]
-        spin.items[j] = tmp
-    }
+    shuffle_prizes(mut spin.items,mut rng)
     spin
 }
 
@@ -87,6 +84,10 @@ priv fn tick_bonus(mut spin: Spin,dt: f64,pressed: bool,x: f64,y: f64,mut p: Act
         return
     }
     if spin.phase == .Turning && spin.skill.kind != .Spin {
+        if is_chance(spin.skill.kind) {
+            tick_chance(mut spin,dt,pressed,x,y)
+            return
+        }
         let before = spin.skill.hits.len()
         play_trial(mut spin.skill,dt,pressed,x,y)
         if spin.skill.hits.len() > before { spin.clicks = 1 }
@@ -128,13 +129,17 @@ priv fn bonus_input(mut spin: Spin,mut p: Actor,mut audio: Mixer,mut drag: Drag,
     drag.fire = false
     drag.moved = false
     let before = trial_score(spin.skill)
+    let deciding = spin.chance.winner == 99
     tick_bonus(mut spin,dt,pressed,px/scale,py/scale,mut p)
-    if trial_score(spin.skill) > before { audio.tink_pos = 0 }
+    if trial_score(spin.skill) > before || (deciding && spin.chance.winner != 99) { audio.tink_pos = 0 }
     if spin.skill.shot {
         let b = launch(p,0,0.0)
         audio.fire.push(GunVoice { owner: 0,id: shot_sound(b),cursor: 0,gain: gun_gain(b,p),ending: false })
     }
     if spin.skill.kind == .Range && spin.skill.hold < 0.2 { hear_beams(mut audio,[],p) }
-    audio.prize_audio.pins += spin.clicks
+    if spin.clicks > 0 {
+        audio.prize_audio.pitch = if spin.skill.kind == .Plinko { 0.45+0.27*spin.chance.time } else { 1.0 }
+        audio.prize_audio.pins += spin.clicks
+    }
     if spin.whoosh { audio.prize_audio.sweep = 0 }
 }

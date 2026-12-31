@@ -10,7 +10,14 @@ priv fn trial_text(kind: Challenge) -> (str,str) {
         .Knife => ("KNIFE THROW","CLICK TO THROW BETWEEN THE BLADES"),
         .Gravity => ("GRAVITY SWITCH","CLICK TO LAND ON THE GREEN PLATFORM"),
         .Wire => ("WIRE CUTTER","MOVE UP AND DOWN TO STAY IN THE WIRE"),
-        .Spin => ("MYSTERY SPIN","")
+        .Spin => ("MYSTERY SPIN",""),
+        .Slots => ("LUCKY SLOTS","MATCH TWO OR THREE FOR A BIGGER PRIZE"),
+        .Chests => ("TREASURE CHESTS","CHOOSE ONE CHEST TO OPEN"),
+        .Dice => ("LUCKY DICE","ROLL HIGH OR MATCH THE DICE"),
+        .Scratch => ("SCRATCH AND WIN","RUB THE SILVER TO FIND THREE MATCHES"),
+        .Plinko => ("PLINKO","DROP THE BALL TO WIN A PRIZE"),
+        .Cards => ("CARD FLIP","TURN CARDS UNTIL TWO PRIZES MATCH"),
+        .Lottery => ("BALL MACHINE","ONE LUCKY BALL WINS ITS PRIZE")
     }
 }
 

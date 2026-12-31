@@ -72,15 +72,19 @@ priv fn pin_wheel(spin: Spin) needs { Gl } {
     disc(0.0,-351.0,5.5,0x352741,1.0,5)
 }
 
-priv fn spin_menu(spin: Spin,p: Actor,w: f64,h: f64,mx: f64,my: f64) needs { Gl } {
-    if spin.phase == .Choosing { return reel_menu(w,h,mx,my) }
+priv fn spin_menu(spin: Spin,p: Actor,bag: GameBag,w: f64,h: f64,mx: f64,my: f64) needs { Gl } {
+    if spin.phase == .Choosing { return reel_menu(bag,w,h,mx,my) }
     let scale = results_scale(w,h)
     dim_scene(w,h)
     Gl.translate(w,h,0.0)
     Gl.scale(scale,scale,1.0)
     let tint = supply_color(.Mystery)
     let wheel = spin.skill.kind == .Spin
-    if !wheel && spin.phase != .Claim { trial_panel(spin.skill,spin.phase,p) }
+    let chance = is_chance(spin.skill.kind)
+    if !wheel && spin.phase != .Claim {
+        if chance { chance_panel(spin,mx/scale,my/scale) }
+        else { trial_panel(spin.skill,spin.phase,p) }
+    }
     if wheel && spin.phase != .Claim {
         label("MYSTERY SPIN",0.0,-414.0,5.0,0xffdff7)
         pin_wheel(spin)
@@ -93,9 +97,11 @@ priv fn spin_menu(spin: Spin,p: Actor,w: f64,h: f64,mx: f64,my: f64) needs { Gl 
         Gl.begin(7)
         box(0.0,0.0,w/scale,h/scale,((1.0+249.0*grow).to_u32()<<24)|0x050c1c)
         Gl.end()
-        prize_slice(item,0.0,grow)
+        if wheel { prize_slice(item,0.0,grow) }
+        else if chance { chance_result(spin,grow) }
+        else { prize_coin(item.kind,0.0,-141.0,70.0+158.0*grow) }
         if spin.phase == .Claim {
-            if !wheel {
+            if !chance {
                 let score = trial_score(spin.skill)
                 label("$score OF 5",0.0,-393.0,3.5,0xffdff7)
             }
@@ -115,6 +121,6 @@ priv fn spin_menu(spin: Spin,p: Actor,w: f64,h: f64,mx: f64,my: f64) needs { Gl 
         box(0.0,354.0,139.0,35.0,tint)
         if !hot { box(0.0,354.0,136.0,32.0,0x0c172e) }
         Gl.end()
-        label(if spin.phase == .Claim { "CLAIM" } else if wheel { "SPIN" } else { "START" },0.0,342.0,4.0,if hot { 0x091429 } else { tint })
+        label(if spin.phase == .Claim { "CLAIM" } else { chance_button(spin.skill.kind) },0.0,342.0,4.0,if hot { 0x091429 } else { tint })
     }
 }

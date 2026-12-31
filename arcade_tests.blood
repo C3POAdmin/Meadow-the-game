@@ -9,7 +9,7 @@ test "arcade bags use all eight skills before refilling" {
     for cycle in 0..50 {
         let seen: Vec<Challenge> = []
         for i in 0..8 {
-            let next = draw_skill(mut bag,mut rng)
+            let next = draw_from(mut bag.skill,mut rng,skills())
             assert next != .Spin
             for old in seen { assert old != next }
             if i == 0 {
@@ -22,7 +22,7 @@ test "arcade bags use all eight skills before refilling" {
             seen.push(next)
             previous = next
         }
-        assert bag.pool.is_empty()
+        assert bag.skill.pool.is_empty()
     }
     assert changed
 }
@@ -46,13 +46,13 @@ test "arcade choices use the matching reel and only skill consumes a draw" {
     choose_bonus(mut bonus,.Puzzle,mut bag,mut rng,mut p)
     assert bonus.phase == .Choosing && p.pending_spin
     choose_bonus(mut bonus,.Chance,mut bag,mut rng,mut p)
-    assert bonus.phase == .Ready && bonus.skill.kind == .Spin && bag.pool.is_empty()
+    assert bonus.phase == .Ready && is_chance(bonus.skill.kind) && bag.skill.pool.is_empty()
     bonus = chooser()
     choose_bonus(mut bonus,.Skill,mut bag,mut rng,mut p)
-    assert bonus.phase == .Ready && bonus.skill.kind != .Spin && bag.pool.len() == 7
+    assert bonus.phase == .Ready && !is_chance(bonus.skill.kind) && bag.skill.pool.len() == 7
     bonus = chooser()
     choose_bonus(mut bonus,.Back,mut bag,mut rng,mut p)
-    assert !p.pending_spin && bag.pool.len() == 7
+    assert !p.pending_spin && bag.skill.pool.len() == 7
 }
 test "arcade full bars guarantee cash and every game can pay one to fifty" {
     let p = actor(.Soldier,0.0,0.0,0.0)
@@ -69,7 +69,7 @@ test "arcade full bars guarantee cash and every game can pay one to fifty" {
     assert low && high
     let bag = game_bag()
     for _ in 0..8 {
-        let g = trial(draw_skill(mut bag,mut rng),0)
+        let g = trial(draw_from(mut bag.skill,mut rng,skills()),0)
         low = false
         high = false
         for i in 0..128 {
@@ -92,7 +92,7 @@ test "arcade skill games finish and claim exactly once with no play input" {
     let bag = game_bag()
     for _ in 0..8 {
         let bonus = empty_spin()
-        bonus.skill = trial(draw_skill(mut bag,mut rng),22)
+        bonus.skill = trial(draw_from(mut bag.skill,mut rng,skills()),22)
         let p = actor(.Soldier,0.0,0.0,0.0)
         p.shield = 100
         p.cash = 110
@@ -110,7 +110,7 @@ test "arcade all eight skills can earn a perfect score through their controls" {
     let rng = std.rand.seeded(71)
     let bag = game_bag()
     for _ in 0..8 {
-        let g = trial(draw_skill(mut bag,mut rng),87)
+        let g = trial(draw_from(mut bag.skill,mut rng,skills()),87)
         for _ in 0..1800 {
             if g.stage == 5 { break }
             let x = 0.0
@@ -274,5 +274,22 @@ test "arcade scaled menu and splash use the same input coordinates as their artw
             assert reel_hit(reel_button_x(i)*size,reel_button_y(growth)*size,w,h) == reel_category(i)
         }
         assert reel_hit(0.0,0.0,w,h) == .None
+    }
+}
+
+test "arcade film thumbnails dim only until their own pool resets" {
+    let rng = std.rand.seeded(107)
+    let bag = game_bag()
+    let skill = draw_from(mut bag.skill,mut rng,skills())
+    for i in 0..8 {
+        let next = draw_from(mut bag.chance,mut rng,chances())
+        let dim: u64 = 0
+        for game in chances() {
+            if frame_brightness(bag,.Chance,game) == 153 { dim += 1 }
+        }
+        assert dim == (i+1)%8
+        assert frame_brightness(bag,.Chance,next) == (if i == 7 { 255 } else { 153 })
+        assert frame_brightness(bag,.Skill,skill) == 153
+        assert frame_brightness(game_bag(),.Skill,skill) == 255
     }
 }

@@ -1,0 +1,326 @@
+namespace meadow
+
+priv fn chance_button(kind: Challenge) -> str {
+    match kind {
+        .Spin | .Slots => "SPIN", .Plinko => "DROP", .Dice => "ROLL", .Lottery => "DRAW", _ => "START"
+    }
+}
+
+priv fn prize_tile(item: Prize,x: f64,y: f64,r: f64) needs { Gl } {
+    prize_coin(item.kind,x,y-r*0.32,r)
+    label(prize_label(item),x,y+0.47*r,2.45,supply_color(item.kind))
+}
+
+priv fn chance_panel(spin: Spin,mx: f64,my: f64) needs { Gl } {
+    let kind = spin.skill.kind
+    let (title,hint) = trial_text(kind)
+    let decided = spin.chance.winner != 99
+    let hot = chance_hit(kind,mx,my)
+    Gl.begin(7)
+    box(0.0,0.0,400.0,421.0,0x95663d)
+    box(0.0,0.0,398.0,419.0,0xfc091126)
+    box(0.0,0.0,379.0,259.0,0x050b1a)
+    for i in 0..25 {
+        let x = (i.to_f64()-12.0)*30.0
+        let light = (i+(spin.chance.time*8.0).to_u64())%3 == 0
+        for s in [-1.0f64,1.0] { box(x,s*268.0,5.0,2.0,if light { 0xffd76b } else { 0x624830 }) }
+    }
+    Gl.end()
+    label(title,0.0,-386.0,4.85,0xffdf91)
+    label(hint,0.0,-316.0,2.48,0xb4d7f8)
+    if kind == .Dice || kind == .Slots { roll_art(spin) }
+    if kind == .Chests { chest_art(spin,hot) }
+    if kind == .Scratch || kind == .Cards { card_art(spin,hot) }
+    if kind == .Plinko { plinko_art(spin) }
+    if kind == .Lottery { lottery_art(spin) }
+    if decided {
+        let prize = spin.items[spin.chance.winner]
+        let text = prize_label(prize)
+        prize_coin(prize.kind,-65.0,350.0,42.0)
+        label(text,35.0,337.0,4.0,supply_color(prize.kind))
+    } else if spin.phase == .Turning {
+        if kind == .Scratch {
+            let percent = spin.chance.rubbed*100/3240
+            label("$percent%",0.0,340.0,3.0,0xffd062)
+        } else if kind == .Chests || kind == .Cards {
+            label(if kind == .Chests { "PICK A CHEST" } else { "PICK A CARD" },0.0,340.0,3.0,0xffd062)
+        }
+    }
+}
+
+priv fn die_art(x: f64,y: f64,angle: f64,n: u64) needs { Gl } {
+    Gl.translate(x,y,0.0)
+    Gl.rotate(angle,0.0,0.0,1.0)
+    Gl.begin(7)
+    box(0.0,8.0,68.0,68.0,0xbc7652)
+    box(0.0,0.0,68.0,68.0,0xffdfa4)
+    box(0.0,-2.0,64.0,63.0,0xfff5d3)
+    Gl.end()
+    if n%2 == 1 { oval(0.0,0.0,12.0,12.0,0xda3744) }
+    for s in [-1.0f64,1.0] {
+        if n >= 2 { oval(39.0*s,39.0*s,11.0,11.0,0x1b2848) }
+        if n >= 4 { oval(-39.0*s,39.0*s,11.0,11.0,0x1b2848) }
+        if n == 6 { oval(39.0*s,0.0,11.0,11.0,0x1b2848) }
+    }
+    Gl.rotate(-angle,0.0,0.0,1.0)
+    Gl.translate(-x,-y,0.0)
+}
+
+priv fn roll_art(spin: Spin) needs { Gl } {
+    let dice = spin.skill.kind == .Dice
+    let t = spin.chance.time
+    Gl.begin(7)
+    box(0.0,0.0,340.0,164.0,if dice { 0x307567 } else { 0xe19a3c })
+    box(0.0,0.0,334.0,157.0,if dice { 0x103c3b } else { 0x552542 })
+    box(0.0,0.0,322.0,144.0,if dice { 0x155249 } else { 0x1f1632 })
+    Gl.end()
+    for i in 0..3 {
+        let x = (i.to_f64()-1.0)*206.0
+        let stop = reel_stop(i)
+        let left = clamp(1.0-t/stop,0.0,1.0)
+        let face = roll_face(spin.chance,i,dice)
+        if dice {
+            let bounce = std.f64.abs(std.f64.sin(t*8.0))*left
+            let angle = if spin.phase == .Ready { x*0.053 } else { 720.0*left*left }
+            oval(x,91.0,66.0-20.0*bounce,12.0,0x77041421)
+            die_art(x,8.0-56.0*bounce,angle,face)
+        } else {
+            let ticks = left*left*stop*12.0
+            let offset = if spin.phase == .Ready { 0.0 } else { 121.0*(ticks-ticks.to_u64().to_f64()) }
+            Gl.begin(7)
+            box(x,0.0,96.0,137.0,0x453265)
+            box(x,0.0,92.0,134.0,0x0c152f)
+            Gl.end()
+            for j in 0..4 {
+                let y = 121.0*(j.to_f64()-1.0)-offset
+                let r = clamp(92.0-std.f64.abs(y)*0.48,0.0,92.0)
+                if r > 18.0 { prize_coin(slot_symbol((face+j+3)%4),x,y,r) }
+            }
+            Gl.begin(7)
+            box(x,-118.0,90.0,17.0,0xaa0a1026)
+            box(x,118.0,90.0,17.0,0xaa0a1026)
+            box(x,-68.0,93.0,2.0,0xffd76d)
+            box(x,68.0,93.0,2.0,0xffd76d)
+            Gl.end()
+        }
+    }
+    let note = if dice { "PAIR   HIGH TOTAL   TRIPLE" } else { "PAIR BONUS   TRIPLE JACKPOT" }
+    if spin.chance.winner != 99 {
+        let tier = win_tier(spin.chance.faces,dice)
+        note = match tier { 3 => "JACKPOT", 2 => "HIGH ROLL",1 => "BONUS",_ => "BASE PRIZE" }
+    }
+    label(note,0.0,198.0,2.6,0xffdb82)
+}
+
+priv fn draw_chest(spin: Spin,i: u64,x: f64,glow: bool) needs { Gl } {
+    let c = spin.chance.winner
+    let selected = c == i
+    let gold: u32 = if glow { 0xfff3a7 } else { 0xe9a345 }
+    let open = if c == 99 { 0.0 } else { clamp((spin.chance.settle-if selected { 0.0 } else { 0.5 })*3.2,0.0,1.0) }
+    let y = if glow { -9.0 } else { 0.0 }
+    oval(x,72.0,66.0,14.0,0x101e33)
+    if glow { disc(x,0.0,72.0,0xffc14e,0.65,6) }
+    Gl.begin(7)
+    box(x,y+21.0,62.0,43.0,0x63302c)
+    for j in 0..3 { box(x,y-5.0+24.0*j.to_f64(),57.0,10.0,0xa4562b) }
+    box(x,y-20.0,62.0,5.0,gold)
+    box(x,y+59.0,62.0,4.0,gold)
+    for s in [-1.0f64,1.0] { box(x+s*44.0,y+18.0,5.0,41.0,gold) }
+    let lid = y-40.0-35.0*open
+    box(x,lid,62.0,20.0,gold)
+    box(x,lid,56.0,14.0,0x934025)
+    box(x,y-10.0,14.0,17.0,gold)
+    box(x,y-10.0,4.0,7.0,0x402634)
+    Gl.end()
+    if open > 0.0 { prize_tile(spin.items[i],x,-25.0-142.0*open,if selected { 58.0 } else { 40.0 }) }
+}
+
+priv fn chest_art(spin: Spin,hot: u64) needs { Gl } {
+    let c = spin.chance.winner
+    for i in 0..5 {
+        let (x,_) = chance_center(.Chests,i)
+        let selected = c == i
+        let glow = selected || (c == 99 && hot == i)
+        draw_chest(spin,i,x,glow)
+        let number = i+1
+        label("$number",x,116.0,3.0,if glow { 0xfff3a7 } else { 0xe9a345 })
+    }
+}
+
+priv fn draw_card(item: Prize,tint: u32,flip: f64) needs { Gl } {
+    Gl.begin(7)
+    box(0.0,0.0,92.0,63.0,tint)
+    box(0.0,0.0,89.0,60.0,if flip < 0.5 { 0x293569 } else { 0x0e1b31 })
+    if flip < 0.5 {
+        box(0.0,0.0,82.0,52.0,0x6678af)
+        box(0.0,0.0,80.0,50.0,0x23214e)
+    }
+    Gl.end()
+    if flip < 0.5 { prize_coin(.Mystery,0.0,0.0,45.0) }
+    else { prize_tile(item,0.0,0.0,43.0) }
+}
+
+priv fn card_art(spin: Spin,hot: u64) needs { Gl } {
+    let scratch = spin.skill.kind == .Scratch
+    let winner = spin.chance.winner
+    for i in 0..9 {
+        let (x,y) = chance_center(spin.skill.kind,i)
+        let match_found = winner < 9 && same_prize(spin.items[winner],spin.items[i])
+        let flip = if scratch { 1.0 } else { spin.chance.turned[i] }
+        let width = std.f64.max(0.02,std.f64.abs(1.0-2.0*flip))
+        Gl.translate(x,y,0.0)
+        Gl.scale(width,1.0,1.0)
+        let tint = if match_found { 0xffdf79 } else if i == hot && !scratch { 0xd8fbff } else { 0x536ca5 }
+        draw_card(spin.items[i],tint,flip)
+        Gl.scale(1.0/width,1.0,1.0)
+        Gl.translate(-x,-y,0.0)
+    }
+    if !scratch || winner < 9 { return }
+    Gl.begin(7)
+    for j in 0..60 {
+        let i: u64 = 0
+        while i < 90 {
+            if spin.chance.foil[j*90+i] {
+                i += 1
+                continue
+            }
+            let start = i
+            while i < 90 && !spin.chance.foil[j*90+i] { i += 1 }
+            let shade: u32 = if j%5 == 0 { 0x94a8c4 } else if j%2 == 0 { 0xc5d8e6 } else { 0xb5c6dd }
+            box((start+i).to_f64()*4.0-360.0,j.to_f64()*8.0-236.0,(i-start).to_f64()*4.0,4.1,shade)
+        }
+    }
+    Gl.end()
+    if spin.phase == .Ready {
+        prize_coin(.Mystery,0.0,-26.0,103.0)
+        label("SCRATCH HERE",0.0,102.0,3.5,0x25354f)
+    }
+}
+
+priv fn peg_x(row: u64,i: u64) -> f64 { (i.to_f64()-row.to_f64()*0.5)*82.0 }
+priv fn peg_y(row: u64) -> f64 { row.to_f64()*48.0-171.0 }
+
+priv fn plinko_bin(spin: Spin,i: u64,x: f64) needs { Gl } {
+    let win = spin.chance.winner == i
+    Gl.begin(7)
+    box(x,193.0,39.0,52.0,if win { 0xffd362 } else { 0x2a415e })
+    box(x,193.0,36.0,49.0,0x0e182a)
+    Gl.end()
+    prize_tile(spin.items[i],x,200.0,35.0)
+}
+
+priv fn plinko_art(spin: Spin) needs { Gl } {
+    let tick = spin.chance.time/0.34
+    let step = std.num.min(7,tick.to_u64())
+    let t = clamp(tick-step.to_f64(),0.0,1.0)
+    for row in 0..7 {
+        for i in 0..=row {
+            let x = peg_x(row,i)
+            let y = peg_y(row)
+            let glow = step == row+1 && spin.chance.faces[row] == i
+            if glow { disc(x,y,12.0+t*17.0,0xffe280,1.0-t,6) }
+            disc(x,y,7.0,if glow { 0xffdc75 } else { 0x7ad8ff },1.0,5)
+        }
+    }
+    for i in 0..8 {
+        let x = peg_x(7,i)
+        plinko_bin(spin,i,x)
+    }
+    let x = 0.0
+    let y = -236.0+45.0*t*t
+    if step > 0 {
+        let a = peg_x(step-1,spin.chance.faces[step-1])
+        let b = peg_x(step,spin.chance.faces[step])
+        x = a+(b-a)*t
+        y = peg_y(step-1)-20.0+48.0*t-108.0*t*(1.0-t)
+        if step == 7 { y -= 18.0*t*t }
+    }
+    disc(x,y,14.0,0xff78de,1.0,5)
+    disc(x,y,17.0,0xff8ccc,0.8,6)
+}
+
+priv fn number_ball(x: f64,y: f64,r: f64,i: u64,item: Prize) needs { Gl } {
+    disc(x,y,r,supply_color(item.kind),1.0,5)
+    oval(x,y,r*0.68,r*0.68,0xfff8dc)
+    let n = i+1
+    let size = r*0.081
+    label("$n",x,y-3.0*size,size,0x15213a)
+}
+
+priv fn lottery_art(spin: Spin) needs { Gl } {
+    let c = spin.chance
+    let u = clamp((c.time-3.0)/0.85,0.0,1.0)
+    let progress = u*u*(3.0-2.0*u)
+    Gl.begin(7)
+    box(0.0,185.0,155.0,35.0,0x243a61)
+    box(0.0,216.0,170.0,6.0,0xd6ab6c)
+    box(0.0,176.0,40.0,39.0,0x040a19)
+    Gl.end()
+    disc(0.0,-46.0,190.0,0x193057,1.0,5)
+    disc(0.0,-46.0,190.0,0x80d6ff,0.94,6)
+    for i in 0..c.balls.len() {
+        if i == c.pick && u > 0.0 { continue }
+        let b = c.balls[i]
+        number_ball(b.x,b.y-46.0,21.0,i,spin.items[i])
+    }
+    Gl.translate(0.0,-46.0,0.0)
+    lit_arc(-2.16,0.48,177.0,3.5,0x93cbecff)
+    Gl.translate(0.0,46.0,0.0)
+    if u > 0.0 {
+        let b = c.balls[c.pick]
+        let x = b.x*(1.0-progress)
+        let y = (b.y-46.0)*(1.0-progress)+187.0*progress
+        number_ball(x,y,21.0+26.0*progress,c.pick,spin.items[c.pick])
+    }
+}
+
+// Only the winning object travels from the fading board to the claim panel.
+priv fn chance_result(spin: Spin,grow: f64) needs { Gl } {
+    let kind = spin.skill.kind
+    let index = spin.chance.winner
+    let fade = 1.0-grow
+    if kind == .Lottery {
+        number_ball(0.0,187.0-340.0*grow,47.0+104.0*grow,index,spin.earned)
+    } else if kind == .Chests || kind == .Plinko {
+        let chest = kind == .Chests
+        let (cx,_) = chance_center(.Chests,index)
+        let x = fade*if chest { cx } else { peg_x(7,index) }
+        let size = 1.0+grow*if chest { 0.31 } else { 1.45 }
+        let y = if chest { -42.0*grow } else { -grow*580.0 }
+        Gl.translate(x,y,0.0)
+        Gl.scale(size,size,1.0)
+        if chest { draw_chest(spin,index,0.0,true) }
+        else {
+            plinko_bin(spin,index,0.0)
+            disc(0.0,127.0,14.0,0xff78de,1.0,5)
+            disc(0.0,127.0,17.0,0xff8ccc,0.8,6)
+        }
+        Gl.scale(1.0/size,1.0/size,1.0)
+        Gl.translate(-x,-y,0.0)
+    } else {
+        let card = kind == .Cards || kind == .Scratch
+        let dice = kind == .Dice
+        let (cx,cy) = chance_center(kind,index)
+        let face = if card { 0 } else { result_face(spin.chance.faces,dice) }
+        let x = fade*if card { cx } else { (face.to_f64()-1.0)*206.0 }
+        let y = (if card { cy*fade } else { 0.0 })-160.0*grow
+        let size = 1.0+grow
+        Gl.translate(x,y,0.0)
+        Gl.scale(size,size,1.0)
+        if card { draw_card(spin.earned,0xffdf79,1.0) }
+        else if dice { die_art(0.0,8.0,0.0,spin.chance.faces[face]) }
+        else {
+            Gl.begin(7)
+            box(0.0,0.0,95.0,71.0,0xffd76d)
+            box(0.0,0.0,92.0,68.0,0x0c152f)
+            Gl.end()
+            prize_coin(slot_symbol(spin.chance.faces[face]),0.0,0.0,92.0)
+        }
+        Gl.scale(1.0/size,1.0/size,1.0)
+        Gl.translate(-x,-y,0.0)
+    }
+    if spin.phase == .Claim {
+        let (title,_) = trial_text(kind)
+        label(title,0.0,-390.0,3.6,0xffdf91)
+    }
+}

@@ -2,6 +2,7 @@ namespace meadow
 
 @derive(Copy) priv struct PrizeAudio {
     priv pins: u64
+    priv pitch: f64
     priv position: u64
     priv sweep: u64
     priv low: f64
@@ -9,7 +10,7 @@ namespace meadow
 }
 
 priv fn prize_audio() -> PrizeAudio {
-    PrizeAudio { pins: 0,position: 600,sweep: 16800,low: 0.0,high: 0.0 }
+    PrizeAudio { pins: 0,pitch: 1.0,position: 600,sweep: 16800,low: 0.0,high: 0.0 }
 }
 
 // Queue contacts so even a frame spanning two pins gives two separate taps.
@@ -23,7 +24,8 @@ priv fn mix_prize(mut cue: PrizeAudio,mut samples: [f64]) {
         }
         if cue.position < 600 {
             let t = cue.position.to_f64()/24000.0
-            let tap = std.f64.sin(8230.0*t)+0.55*std.f64.sin(16200.0*t)
+            let wave = t*cue.pitch
+            let tap = std.f64.sin(8230.0*wave)+0.55*std.f64.sin(16200.0*wave)
             a = 0.19*std.f64.exp(-230.0*t)*tap
             cue.position += 1
         }

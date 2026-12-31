@@ -4,7 +4,7 @@ namespace meadow
 
 priv fn reel_games(category: Reel) -> Vec<Challenge> {
     match category {
-        .Chance => [.Spin],
+        .Chance => chances(),
         .Skill => skills(),
         .Puzzle => [],
         _ => []
@@ -31,8 +31,8 @@ priv fn choose_bonus(mut spin: Spin,category: Reel,mut bag: GameBag,mut rng: std
     }
     let games = reel_games(category)
     if games.is_empty() { return }
-    let game = if category == .Skill { draw_skill(mut bag,mut rng) }
-        else { games[(rng.unit()*games.len().to_f64()).to_u64()] }
+    let game = if category == .Skill { draw_from(mut bag.skill,mut rng,move games) }
+        else { draw_from(mut bag.chance,mut rng,move games) }
     spin = bonus_for(game,mut rng,p)
 }
 
@@ -84,7 +84,7 @@ priv fn bake_reels() needs { Gl } {
             Gl.begin(7)
             box(440.0,440.0,440.0,440.0,0x070f1f)
             Gl.end()
-            spin_menu(spin,p,440.0,440.0,0.0,0.0)
+            spin_menu(spin,p,game_bag(),440.0,440.0,0.0,0.0)
             // Average four source pixels at each reduction before filtering the final frame.
             projection(256.0,256.0)
             Gl.disable(0x0be2)
@@ -113,7 +113,16 @@ priv fn bake_reels() needs { Gl } {
     }
 }
 
-priv fn filmstrips() needs { Gl } {
+// Empty pools are fresh cycles. Only the thumbnail RGB is modulated.
+priv fn frame_brightness(bag: GameBag,category: Reel,game: Challenge) -> u8 {
+    if category == .Puzzle { return 255 }
+    let remaining = if category == .Skill { bag.skill.pool } else { bag.chance.pool }
+    if remaining.is_empty() { return 255 }
+    for available in remaining { if available == game { return 255 } }
+    153
+}
+
+priv fn filmstrips(bag: GameBag) needs { Gl } {
     let texture: u32 = 64
     for row in 0..3 {
         let category = reel_category(row)
@@ -144,8 +153,9 @@ priv fn filmstrips() needs { Gl } {
         let sub = if count == 0 { "COMING SOON" } else if count == 1 { "1 GAME" } else { "$count GAMES" }
         label(sub,-421.0,y+10.0,1.5,0x9fb1c9)
         Gl.enable(0x0de1)
-        Gl.color(255,255,255,255)
         for i in 0..count {
+            let light = frame_brightness(bag,category,games[i])
+            Gl.color(light,light,light,255)
             let x = -350.0+stride*(i.to_f64()+0.5)
             Gl.bind(0x0de1,texture)
             Gl.begin(7)
@@ -153,11 +163,12 @@ priv fn filmstrips() needs { Gl } {
             Gl.end()
             texture += 1
         }
+        Gl.color(255,255,255,255)
         Gl.disable(0x0de1)
     }
 }
 
-priv fn reel_menu(w: f64,h: f64,mx: f64,my: f64) needs { Gl } {
+priv fn reel_menu(bag: GameBag,w: f64,h: f64,mx: f64,my: f64) needs { Gl } {
     let scale = reel_scale(w,h)
     let growth = reel_growth(w,h)
     let zoom = 1.0+0.5*growth
@@ -185,5 +196,5 @@ priv fn reel_menu(w: f64,h: f64,mx: f64,my: f64) needs { Gl } {
     }
     Gl.translate(0.0,-18.0-87.0*growth,0.0)
     Gl.scale(zoom,zoom,1.0)
-    filmstrips()
+    filmstrips(bag)
 }

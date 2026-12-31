@@ -1,0 +1,296 @@
+namespace meadow
+
+@derive(Copy) priv struct LotteryBall {
+    priv x: f64,priv y: f64,priv vx: f64,priv vy: f64
+}
+
+priv struct ChanceRound {
+    priv time: f64
+    priv settle: f64
+    priv pick: u64
+    priv faces: Vec<u64>
+    priv turned: Vec<f64>
+    priv foil: Vec<bool>
+    priv rubbed: u64
+    priv balls: Vec<LotteryBall>
+    priv winner: u64
+}
+
+priv fn empty_chance() -> ChanceRound {
+    ChanceRound { time: 0.0,settle: 0.0,pick: 99,faces: [],turned: [],foil: [],rubbed: 0,balls: [],winner: 99 }
+}
+
+priv fn random_index(mut rng: std.rand.Rng,n: u64) -> u64 {
+    (rng.unit()*n.to_f64()).to_u64()
+}
+
+priv fn draw_prize(options: [Supply],tier: u64,mut rng: std.rand.Rng) -> Prize {
+    prize_for(options[random_index(mut rng,options.len())],tier,mut rng)
+}
+
+priv fn prize_for(kind: Supply,tier: u64,mut rng: std.rand.Rng) -> Prize {
+    let amounts: Vec<u64> = [5,10,15,25]
+    let cash: Vec<u64> = [1,9,19,34,51]
+    let amount = if kind == .Cash { cash[tier]+random_index(mut rng,cash[tier+1]-cash[tier]) } else { amounts[tier] }
+    Prize { kind: kind,amount: amount }
+}
+
+priv fn lucky_tier(mut rng: std.rand.Rng) -> u64 {
+    let v = rng.unit()
+    if v < 0.52 { 0 } else if v < 0.82 { 1 } else if v < 0.96 { 2 } else { 3 }
+}
+
+priv fn shuffle_prizes(mut items: Vec<Prize>,mut rng: std.rand.Rng) {
+    for i in 1..items.len() { items.swap(i,random_index(mut rng,i+1)) }
+}
+
+priv fn same_prize(a: Prize,b: Prize) -> bool { a.kind == b.kind && a.amount == b.amount }
+
+priv fn win_tier(faces: [u64],dice: bool) -> u64 {
+    let a = faces[0]
+    let b = faces[1]
+    let c = faces[2]
+    if a == b && b == c { return 3 }
+    let pair = a == b || a == c || b == c
+    if !dice { return if pair { 1 } else { 0 } }
+    let total = a+b+c
+    if total >= 15 || (pair && total >= 12) { 2 } else if pair || total >= 11 { 1 } else { 0 }
+}
+
+// A seven-peg descent has eight destinations. Index zero is the launch point.
+priv fn plinko_path(mut rng: std.rand.Rng) -> Vec<u64> {
+    let path: Vec<u64> = [0]
+    for i in 0..7 {
+        let next = path[i]+random_index(mut rng,2)
+        path.push(next)
+    }
+    path
+}
+
+priv fn deal_chance(mut bonus: Spin,mut rng: std.rand.Rng,p: Actor) {
+    let kind = bonus.skill.kind
+    let options = prize_options(p)
+    let c = empty_chance()
+    if kind == .Slots || kind == .Dice {
+        for _ in 0..3 {
+            let face = if kind == .Dice { 1+random_index(mut rng,6) } else { random_index(mut rng,4) }
+            c.faces.push(face)
+        }
+        let tier = win_tier(c.faces,kind == .Dice)
+        let symbol = options[random_index(mut rng,options.len())]
+        if kind == .Slots && tier > 0 {
+            let pair = c.faces[result_face(c.faces,false)]
+            for available in options {
+                if slot_symbol(pair) == available { symbol = available }
+            }
+        }
+        bonus.items.push(prize_for(symbol,tier,mut rng))
+    } else if kind == .Chests {
+        for _ in 0..5 {
+            let tier = lucky_tier(mut rng)
+            bonus.items.push(draw_prize(options,tier,mut rng))
+        }
+    } else if kind == .Cards || kind == .Scratch {
+        // Distinct amounts keep the match unambiguous even with cash-only rewards.
+        let scratch = kind == .Scratch
+        let tier = lucky_tier(mut rng)
+        let main = draw_prize(options,tier,mut rng)
+        bonus.items.push(main)
+        bonus.items.push(main)
+        if scratch { bonus.items.push(main) }
+        let amounts: Vec<u64> = [5,8,10,12,15,20,25]
+        let offset = random_index(mut rng,7)
+        for i in 0..7 {
+            let value = amounts[(i+offset)%7]
+            if value == main.amount { continue }
+            let card = Prize { kind: options[random_index(mut rng,options.len())],amount: value }
+            bonus.items.push(card)
+            if !scratch && bonus.items.len() < 9 { bonus.items.push(card) }
+            if bonus.items.len() == 9 { break }
+        }
+        shuffle_prizes(mut bonus.items,mut rng)
+        c.turned = Vec.filled<f64>(9,0.0)
+        if scratch { c.foil = Vec.filled<bool>(90*60,false) }
+    } else if kind == .Plinko {
+        c.faces = plinko_path(mut rng)
+        for tier in [3u64,2,1,0,0,1,2,3] {
+            bonus.items.push(draw_prize(options,tier,mut rng))
+        }
+    } else if kind == .Lottery {
+        for i in 0..18 {
+            let a = i.to_f64()*2.39996323
+            let r = 34.0*std.f64.sqrt(i.to_f64())
+            let tier = lucky_tier(mut rng)
+            bonus.items.push(draw_prize(options,tier,mut rng))
+            c.balls.push(LotteryBall { x: r*std.f64.cos(a),y: r*std.f64.sin(a),
+                vx: rng.range_f64(-355.0,355.0),vy: rng.range_f64(-425.0,425.0) })
+        }
+        c.pick = random_index(mut rng,c.balls.len())
+    }
+    bonus.chance = move c
+}
+
+priv fn slot_symbol(face: u64) -> Supply {
+    match face { 0 => .Medical,1 => .Shield,2 => .Cash,_ => .Mystery }
+}
+
+priv fn chance_center(kind: Challenge,i: u64) -> (f64,f64) {
+    if kind == .Chests { return ((i.to_f64()-2.0)*146.0,0.0) }
+    ((i%3).to_f64()*202.0-202.0,(i/3).to_f64()*144.0-144.0)
+}
+
+priv fn chance_hit(kind: Challenge,x: f64,y: f64) -> u64 {
+    let chest = kind == .Chests
+    let count: u64 = if chest { 5 } else { 9 }
+    for i in 0..count {
+        let (cx,cy) = chance_center(kind,i)
+        if std.f64.abs(x-cx) <= (if chest { 64.0 } else { 92.0 }) && std.f64.abs(y-cy) <= 63.0 { return i }
+    }
+    99
+}
+
+priv fn turn_card(mut c: ChanceRound,items: [Prize],index: u64) {
+    if index >= 9 || c.turned[index] > 0.0 { return }
+    for i in 0..9 {
+        if c.turned[i] > 0.0 && same_prize(items[i],items[index]) { c.winner = index }
+    }
+    c.turned[index] = 0.001
+}
+
+priv fn scratch_foil(mut c: ChanceRound,items: [Prize],x: f64,y: f64) {
+    if std.f64.abs(x) > 390.0 || std.f64.abs(y) > 270.0 { return }
+    for j in 0..60 {
+        let dy = j.to_f64()*8.0-236.0-y
+        if std.f64.abs(dy) > 54.0 { continue }
+        for i in 0..90 {
+            let dx = i.to_f64()*8.0-356.0-x
+            let k = j*90+i
+            if dx*dx+dy*dy < 2916.0 && !c.foil[k] {
+                c.foil[k] = true
+                c.rubbed += 1
+            }
+        }
+    }
+    if c.rubbed >= 3240 {
+        for i in 0..9 {
+            let matches: u64 = 0
+            for item in items { if same_prize(item,items[i]) { matches += 1 } }
+            if matches == 3 { c.winner = i }
+        }
+    }
+}
+
+priv fn tumble(mut c: ChanceRound,dt: f64) {
+    let n = (dt*120.0).to_u64()+1
+    let step = dt/n.to_f64()
+    for _ in 0..n {
+        for i in 0..c.balls.len() {
+            let b = c.balls[i]
+            b.vy += step*285.0
+            b.x += b.vx*step
+            b.y += b.vy*step
+            for j in 0..i {
+                let other = c.balls[j]
+                let dx = b.x-other.x
+                let dy = b.y-other.y
+                let d = std.f64.hypot(dx,dy)
+                if d > 42.0 || d < 0.0001 { continue }
+                let nx = dx/d
+                let ny = dy/d
+                let impulse = std.f64.min(0.0,(b.vx-other.vx)*nx+(b.vy-other.vy)*ny)
+                b.vx -= impulse*nx
+                b.vy -= impulse*ny
+                other.vx += impulse*nx
+                other.vy += impulse*ny
+                b.x += nx*(42.0-d)*0.5
+                b.y += ny*(42.0-d)*0.5
+                other.x -= nx*(42.0-d)*0.5
+                other.y -= ny*(42.0-d)*0.5
+                c.balls[j] = other
+            }
+            let radius = std.f64.hypot(b.x,b.y)
+            if radius > 163.0 {
+                let nx = b.x/radius
+                let ny = b.y/radius
+                let speed = std.f64.max(0.0,nx*b.vx+ny*b.vy)
+                b.vx -= 2.0*speed*nx
+                b.vy -= 2.0*speed*ny
+                b.x = nx*163.0
+                b.y = ny*163.0
+            }
+            c.balls[i] = b
+        }
+    }
+}
+
+priv fn reel_stop(i: u64) -> f64 { 1.45+0.63*i.to_f64() }
+
+priv fn roll_face(c: ChanceRound,i: u64,dice: bool) -> u64 {
+    let stop = reel_stop(i)
+    let left = clamp(1.0-c.time/stop,0.0,1.0)
+    let ticks = (left*left*stop*12.0).to_u64()
+    if dice { 1+(c.faces[i]-1+ticks)%6 } else { (c.faces[i]+ticks)%4 }
+}
+
+priv fn tick_chance(mut spin: Spin,dt: f64,pressed: bool,x: f64,y: f64) {
+    let kind = spin.skill.kind
+    if kind == .Cards {
+        for i in 0..9 {
+            if spin.chance.turned[i] > 0.0 { spin.chance.turned[i] = std.f64.min(1.0,spin.chance.turned[i]+dt*4.5) }
+        }
+    }
+    if spin.chance.winner != 99 {
+        spin.chance.settle += dt
+        if spin.chance.settle >= 1.4 {
+            spin.earned = spin.items[spin.chance.winner]
+            spin.phase = .Reveal
+            spin.whoosh = true
+        }
+        return
+    }
+    let old = spin.chance.time
+    spin.chance.time += dt
+    let t = spin.chance.time
+    if kind == .Cards {
+        if pressed {
+            let i = chance_hit(kind,x,y)
+            if i < 9 && spin.chance.turned[i] == 0.0 {
+                turn_card(mut spin.chance,spin.items,i)
+                spin.clicks = 1
+            }
+        }
+    } else if kind == .Scratch {
+        let before = spin.chance.rubbed
+        scratch_foil(mut spin.chance,spin.items,x,y)
+        if before/320 != spin.chance.rubbed/320 { spin.clicks = 1 }
+    } else if kind == .Chests {
+        if pressed {
+            spin.chance.winner = chance_hit(kind,x,y)
+            if kind == .Cards {
+        for i in 0..9 {
+            if spin.chance.turned[i] > 0.0 { spin.chance.turned[i] = std.f64.min(1.0,spin.chance.turned[i]+dt*4.5) }
+        }
+    }
+    if spin.chance.winner != 99 { spin.clicks = 1 }
+        }
+    } else if kind == .Lottery {
+        if t < 3.0 { tumble(mut spin.chance,dt) }
+        if (t*7.0).to_u64() != (old*7.0).to_u64() && t < 3.0 { spin.clicks = 1 }
+        if t >= 3.85 { spin.chance.winner = spin.chance.pick }
+    } else if kind == .Plinko {
+        if (t/0.34).to_u64() != (old/0.34).to_u64() { spin.clicks = 1 }
+        if t >= 0.34*8.0 { spin.chance.winner = spin.chance.faces[7] }
+    } else {
+        for i in 0..3 {
+            if old < reel_stop(i) && t >= reel_stop(i) { spin.clicks = 1 }
+        }
+        if t >= reel_stop(2) { spin.chance.winner = 0 }
+    }
+}
+
+priv fn result_face(faces: [u64],dice: bool) -> u64 {
+    if faces[1] == faces[0] || faces[1] == faces[2] { return 1 }
+    if faces[0] == faces[2] { return 0 }
+    if !dice || (faces[1] > faces[0] && faces[1] > faces[2]) { return 1 }
+    if faces[0] > faces[2] { 0 } else { 2 }
+}
