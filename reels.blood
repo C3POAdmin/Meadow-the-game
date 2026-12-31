@@ -1,0 +1,189 @@
+namespace meadow
+
+@derive(Copy,Eq) priv enum Reel { Chance, Skill, Puzzle, Back, None }
+
+priv fn reel_games(category: Reel) -> Vec<Challenge> {
+    match category {
+        .Chance => [.Spin],
+        .Skill => skills(),
+        .Puzzle => [],
+        _ => []
+    }
+}
+
+priv fn reel_category(row: u64) -> Reel {
+    match row { 0 => .Chance, 1 => .Skill, 2 => .Puzzle, _ => .Back }
+}
+
+priv fn reel_style(category: Reel) -> (str,u32) {
+    match category {
+        .Chance => ("CHANCE",0xffd471),
+        .Skill => ("SKILL",0x6ff7ce),
+        .Puzzle => ("PUZZLE",0xcfa6ff),
+        _ => ("GO BACK",0xa3b7d4)
+    }
+}
+
+priv fn choose_bonus(mut spin: Spin,category: Reel,mut bag: GameBag,mut rng: std.rand.Rng,mut p: Actor) {
+    if category == .Back {
+        p.pending_spin = false
+        return
+    }
+    let games = reel_games(category)
+    if games.is_empty() { return }
+    let game = if category == .Skill { draw_skill(mut bag,mut rng) }
+        else { games[(rng.unit()*games.len().to_f64()).to_u64()] }
+    spin = bonus_for(game,mut rng,p)
+}
+
+priv fn reel_scale(w: f64,h: f64) -> f64 {
+    std.f64.min(1.0,std.f64.min(w/535.0,h/338.0))
+}
+
+// Use extra room for the filmstrips without enlarging the controls.
+priv fn reel_growth(w: f64,h: f64) -> f64 {
+    let scale = reel_scale(w,h)
+    clamp(std.f64.min((w/scale-535.0)/259.0,(h/scale-338.0)/64.4),0.0,1.0)
+}
+
+priv fn reel_button_y(growth: f64) -> f64 { -176.0-74.0*growth }
+
+priv fn reel_button_x(i: u64) -> f64 { (i.to_f64()-1.5)*246.0 }
+
+priv fn reel_hit(x: f64,y: f64,w: f64,h: f64) -> Reel {
+    let scale = reel_scale(w,h)
+    if std.f64.abs(y/scale-reel_button_y(reel_growth(w,h))) > 36.0 { return .None }
+    for i in 0..4 {
+        if std.f64.abs(x/scale-reel_button_x(i)) <= 115.0 { return reel_category(i) }
+    }
+    .None
+}
+
+// Render the live game screens once. Reel order and available games come from the same lists.
+priv fn bake_reels() needs { Gl } {
+    for kind in [Supply.Mystery,Supply.Cash,Supply.Medical,Supply.Shield] { mint_token(kind) }
+    let p = actor(.Soldier,0.0,0.0,0.0)
+    p.hp = 50
+    p.shield = 25
+    let rng = std.rand.seeded(541)
+    let blank = Vec.filled<u8>(512*512*4,0)
+    Gl.bind(0x0de1,63)
+    Gl.param(0x0de1,0x2801,0x2601)
+    Gl.param(0x0de1,0x2800,0x2601)
+    Gl.upload(0x0de1,0,0x1908,512,512,0,0x1908,0x1401,blank)
+    let texture: u32 = 64
+    for row in 0..3 {
+        let games = reel_games(reel_category(row))
+        for game in games {
+            let spin = bonus_for(game,mut rng,p)
+            projection(440.0,440.0)
+            Gl.viewport(0,0,512,512)
+            Gl.disable(0x0de1)
+            Gl.enable(0x0be2)
+            Gl.blend(0x0302,0x0303)
+            Gl.begin(7)
+            box(440.0,440.0,440.0,440.0,0x070f1f)
+            Gl.end()
+            spin_menu(spin,p,440.0,440.0,0.0,0.0)
+            // Average four source pixels at each reduction before filtering the final frame.
+            projection(256.0,256.0)
+            Gl.disable(0x0be2)
+            Gl.enable(0x0de1)
+            Gl.bind(0x0de1,63)
+            Gl.color(255,255,255,255)
+            let size: i32 = 512
+            for level in 0..9 {
+                Gl.bind(0x0de1,63)
+                Gl.copy(0x0de1,0,0,0,0,0,size,size)
+                let half = size.to_f64()*0.5
+                Gl.begin(7)
+                patch(0.0,512.0-half,half,half,0.0,0.0,half/256.0,half/256.0)
+                Gl.end()
+                size /= 2
+                Gl.bind(0x0de1,texture)
+                Gl.upload(0x0de1,level.to_i32(),0x1908,size,size,0,0x1908,0x1401,blank)
+                Gl.copy(0x0de1,level.to_i32(),0,0,0,0,size,size)
+            }
+            Gl.disable(0x0de1)
+            Gl.enable(0x0be2)
+            Gl.param(0x0de1,0x2801,0x2703)
+            Gl.param(0x0de1,0x2800,0x2601)
+            texture += 1
+        }
+    }
+}
+
+priv fn filmstrips() needs { Gl } {
+    let texture: u32 = 64
+    for row in 0..3 {
+        let category = reel_category(row)
+        let games = reel_games(category)
+        let (title,color) = reel_style(category)
+        let y = row.to_f64()*126.0
+        let frames = std.num.max(8,games.len())
+        let stride = 840.0/frames.to_f64()
+        let radius = stride*0.5-5.5
+        Gl.begin(7)
+        box(0.0,y,497.0,58.0,0x263952)
+        box(0.0,y,496.0,57.0,0x080e1c)
+        box(-489.0,y,2.0,45.0,color)
+        box(-352.0,y,1.0,44.0,0x344762)
+        for i in 0..42 {
+            let x = -340.0+i.to_f64()*20.0
+            box(x,y-52.0,5.0,2.5,0x6a8098)
+            box(x,y+52.0,5.0,2.5,0x6a8098)
+        }
+        for i in 0..frames {
+            let x = -350.0+stride*(i.to_f64()+0.5)
+            box(x,y,radius+1.0,radius+1.0,if i < games.len() { color } else { 0x1f3047 })
+            box(x,y,radius,radius,0x0e1a2b)
+        }
+        Gl.end()
+        label(title,-421.0,y-15.0,2.35,color)
+        let count = games.len()
+        let sub = if count == 0 { "COMING SOON" } else if count == 1 { "1 GAME" } else { "$count GAMES" }
+        label(sub,-421.0,y+10.0,1.5,0x9fb1c9)
+        Gl.enable(0x0de1)
+        Gl.color(255,255,255,255)
+        for i in 0..count {
+            let x = -350.0+stride*(i.to_f64()+0.5)
+            Gl.bind(0x0de1,texture)
+            Gl.begin(7)
+            patch(x-radius,y-radius,radius*2.0,radius*2.0,0.0,0.0,1.0,1.0)
+            Gl.end()
+            texture += 1
+        }
+        Gl.disable(0x0de1)
+    }
+}
+
+priv fn reel_menu(w: f64,h: f64,mx: f64,my: f64) needs { Gl } {
+    let scale = reel_scale(w,h)
+    let growth = reel_growth(w,h)
+    let zoom = 1.0+0.5*growth
+    let button_y = reel_button_y(growth)
+    dim_scene(w,h)
+    Gl.translate(w,h,0.0)
+    Gl.scale(scale,scale,1.0)
+    Gl.begin(7)
+    box(0.0,0.0,518.0*zoom,322.0+64.4*growth,0xf5091325)
+    Gl.end()
+    label("CHOOSE A GAME",0.0,-288.0-64.4*growth,5.0,0xf4f8ff)
+    let hover = reel_hit(mx,my,w,h)
+    for i in 0..4 {
+        let category = reel_category(i)
+        let (title,color) = reel_style(category)
+        let x = reel_button_x(i)
+        let enabled = category == .Back || !reel_games(category).is_empty()
+        let hot = enabled && category == hover
+        let tint: u32 = if enabled { color } else { 0x62728b }
+        Gl.begin(7)
+        box(x,button_y,115.0,36.0,tint)
+        if !hot { box(x,button_y,113.0,34.0,0x101c30) }
+        Gl.end()
+        label(title,x,button_y-9.0,3.0,if hot { 0x091329 } else { tint })
+    }
+    Gl.translate(0.0,-18.0-87.0*growth,0.0)
+    Gl.scale(zoom,zoom,1.0)
+    filmstrips()
+}

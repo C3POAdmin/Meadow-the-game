@@ -73,6 +73,7 @@ priv fn pin_wheel(spin: Spin) needs { Gl } {
 }
 
 priv fn spin_menu(spin: Spin,p: Actor,w: f64,h: f64,mx: f64,my: f64) needs { Gl } {
+    if spin.phase == .Choosing { return reel_menu(w,h,mx,my) }
     let scale = results_scale(w,h)
     dim_scene(w,h)
     Gl.translate(w,h,0.0)

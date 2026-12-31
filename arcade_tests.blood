@@ -37,25 +37,23 @@ test "arcade mystery chance is ten percent on every world" {
     }
 }
 
-test "arcade independent spins never consume skills and may repeat" {
+test "arcade choices use the matching reel and only skill consumes a draw" {
     let rng = std.rand.seeded(75)
     let bag = game_bag()
-    let count: u64 = 0
-    let consecutive = false
-    let previous = false
-    for _ in 0..9000 {
-        let n = bag.pool.len()
-        let spin = draw_game(mut bag,mut rng) == .Spin
-        if spin {
-            count += 1
-            assert bag.pool.len() == n
-            if previous { consecutive = true }
-        }
-        previous = spin
-    }
-    assert consecutive && count > 850 && count < 1150
+    let p = actor(.Soldier,0.0,0.0,0.0)
+    p.pending_spin = true
+    let bonus = chooser()
+    choose_bonus(mut bonus,.Puzzle,mut bag,mut rng,mut p)
+    assert bonus.phase == .Choosing && p.pending_spin
+    choose_bonus(mut bonus,.Chance,mut bag,mut rng,mut p)
+    assert bonus.phase == .Ready && bonus.skill.kind == .Spin && bag.pool.is_empty()
+    bonus = chooser()
+    choose_bonus(mut bonus,.Skill,mut bag,mut rng,mut p)
+    assert bonus.phase == .Ready && bonus.skill.kind != .Spin && bag.pool.len() == 7
+    bonus = chooser()
+    choose_bonus(mut bonus,.Back,mut bag,mut rng,mut p)
+    assert !p.pending_spin && bag.pool.len() == 7
 }
-
 test "arcade full bars guarantee cash and every game can pay one to fifty" {
     let p = actor(.Soldier,0.0,0.0,0.0)
     p.shield = 100
@@ -238,4 +236,43 @@ test "arcade gravity flying past the platform is a miss" {
     g.time = 1.89
     for _ in 0..3 { play_trial(mut g,0.1,false,0.0,0.0) }
     assert g.hits.len() == 1 && !g.hits[0]
+}
+
+test "arcade back leaves the mystery token until the player steps away" {
+    let p = actor(.Soldier,0.0,0.0,0.0)
+    let e = actor(.Redcap,0.0,0.0,0.0)
+    e.fallen = true
+    e.drop = .Mystery
+    e.drop_age = flight_time()
+    collect(mut p,mut e)
+    let group: Vec<Actor> = [actor(.Soldier,0.0,0.0,0.0),e]
+    return_mystery(mut group)
+    assert group[1].drop == .Mystery && group[1].echo == .Empty
+    p.pending_spin = false
+    collect(mut p,mut group[1])
+    assert !p.pending_spin
+    p.x = 32.0
+    collect(mut p,mut group[1])
+    p.x = 0.0
+    collect(mut p,mut group[1])
+    assert p.pending_spin
+}
+
+test "arcade scaled menu and splash use the same input coordinates as their artwork" {
+    for h in [300.0f64,384.0,500.0,720.0] {
+        let w = h*1.33
+        let s = splash_scale(w,h)
+        assert splash_hit(155.0*s,46.0*s,w,h,.Checking) == .Bypass
+        assert splash_hit(-155.0*s,46.0*s,w,h,.Newer) == .Download
+        assert splash_hit(155.0*s,188.0*s,w,h,.Checking) == .Wait
+        let size = reel_scale(w,h)
+        let growth = reel_growth(w,h)
+        assert (518.0+259.0*growth)*size < w
+        assert (322.0+64.4*growth)*size < h
+        if h == 720.0 { assert growth == 1.0 }
+        for i in 0..4 {
+            assert reel_hit(reel_button_x(i)*size,reel_button_y(growth)*size,w,h) == reel_category(i)
+        }
+        assert reel_hit(0.0,0.0,w,h) == .None
+    }
 }

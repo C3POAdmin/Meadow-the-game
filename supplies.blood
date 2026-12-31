@@ -58,7 +58,11 @@ priv fn arc(e: Actor,t: f64) -> (f64,f64) {
 
 priv fn collect(mut p: Actor,mut e: Actor) {
     if !e.fallen || e.drop == .Empty || p.fallen || p.kind != .Soldier || e.drop_age < flight_time() { return }
-    if std.f64.hypot(e.drop_x-p.x,e.drop_y-p.y) > 25.0 { return }
+    if std.f64.hypot(e.drop_x-p.x,e.drop_y-p.y) > 25.0 {
+        e.deferred = false
+        return
+    }
+    if e.deferred { return }
     let tier = depth(p.world)
     if e.drop == .Mystery {
         if p.pending_spin { return }
@@ -76,6 +80,18 @@ priv fn collect(mut p: Actor,mut e: Actor) {
     e.echo = e.drop
     e.echo_age = 0.0
     e.drop = .Empty
+}
+
+// A cancelled pickup stays on the ground until the rifleman leaves its radius.
+priv fn return_mystery(mut group: Vec<Actor>) {
+    for i in 1..group.len() {
+        if group[i].echo == .Mystery && group[i].echo_age == 0.0 {
+            group[i].echo = .Empty
+            group[i].drop = .Mystery
+            group[i].deferred = true
+            return
+        }
+    }
 }
 
 priv fn echo_time() -> f64 { 0.48 }

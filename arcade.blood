@@ -5,12 +5,6 @@ priv struct GameBag { priv pool: Vec<Challenge>,priv last: Challenge,priv starte
 
 priv fn game_bag() -> GameBag { GameBag { pool: [],last: .Spin,started: false } }
 
-priv fn draw_game(mut bag: GameBag,mut rng: std.rand.Rng) -> Challenge {
-    // The wheel can appear on any pickup, including two in a row.
-    if rng.unit() < 1.0/9.0 { return .Spin }
-    draw_skill(mut bag,mut rng)
-}
-
 priv fn skills() -> Vec<Challenge> {
     [.Strike,.Lock,.Range,.Stack,.Shield,.Knife,.Gravity,.Wire]
 }

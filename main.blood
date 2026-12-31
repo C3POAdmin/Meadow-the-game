@@ -16,6 +16,7 @@ pub fn main() -> u8 {
         if window == 0 { return 1 }
         orbit_textures()
         pause_labels()
+        bake_reels()
         let full = true
         startup(window,mut full)
     }
@@ -140,9 +141,10 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>,mut bag:
         }
         if group[0].pending_spin {
             started += frame_ticks
-            bonus_input(mut spin,mut group[0],mut audio,mut drag,dt,w,h,mx,my)
+            bonus_input(mut spin,mut group[0],mut audio,mut drag,mut bag,mut rng,dt,w,h,mx,my)
             if !group[0].pending_spin {
-                audio.tink_pos = 0
+                if spin.phase == .Choosing { return_mystery(mut group) }
+                else { audio.tink_pos = 0 }
                 pause = .Playing
                 waiting_for_motion = true
                 landing_x = mx
@@ -286,7 +288,7 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>,mut bag:
             continue
         }
         if group[0].pending_spin {
-            spin = next_bonus(mut bag,mut rng,group[0])
+            spin = chooser()
             pause = .Hidden
             audio.voices.clear()
             audio.fire.clear()

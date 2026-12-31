@@ -19,7 +19,7 @@ priv fn lab_hit(x: f64,y: f64) -> u64 {
 priv fn lab_action(i: u64,games: [Challenge],mut p: Actor,mut bag: GameBag,mut rng: std.rand.Rng,mut spin: Spin) {
     if i < 9 || i == 12 {
         p.pending_spin = true
-        spin = if i == 12 { next_bonus(mut bag,mut rng,p) } else { bonus_for(games[i],mut rng,p) }
+        spin = if i == 12 { chooser() } else { bonus_for(games[i],mut rng,p) }
     } else if i == 9 { p.hp = if p.hp == 100 { 50 } else { 100 } }
     else if i == 10 { p.shield = if p.shield == 100 { 25 } else { 100 } }
     else if i == 11 { p.gear = (p.gear+1)%7 }
@@ -54,7 +54,7 @@ priv fn lab_picker(games: [Challenge],p: Actor,hover: u64) needs { Gl } {
             title = gun(p.gear).name
             color = supply_color(.Cash)
         } else if i == 12 {
-            title = "RANDOM TOKEN"
+            title = "TOKEN MENU"
             color = supply_color(.Mystery)
         } else if i == 13 { title = "RESET" }
         else { title = "EXIT" }
@@ -102,7 +102,7 @@ priv fn run_lab(window: u64,mut full: bool) needs { Win, Gl, Wave } {
             drag.fire = false
         }
         if p.pending_spin {
-            bonus_input(mut spin,mut p,mut audio,mut drag,dt,w,h,mx,my)
+            bonus_input(mut spin,mut p,mut audio,mut drag,mut bag,mut rng,dt,w,h,mx,my)
             if !p.pending_spin { audio.tink_pos = 0 }
         } else if drag.fire {
             let i = lab_hit((drag.x.to_f64()-w)/scale,(drag.y.to_f64()-h)/scale)

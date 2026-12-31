@@ -138,6 +138,15 @@ priv fn startup_label(state: ReleaseState) -> str {
     if state == .Ready { "CLOSE AND INSTALL" } else if state == .Checking || state == .Downloading { "BYPASS" } else { "CONTINUE" }
 }
 
+priv fn splash_scale(w: f64,h: f64) -> f64 {
+    std.f64.min(1.0,std.f64.min(w/520.0,h/522.0))
+}
+
+priv fn splash_hit(x: f64,y: f64,w: f64,h: f64,state: ReleaseState) -> StartAction {
+    let scale = splash_scale(w,h)
+    start_hit(x/scale,y/scale+130.0,state)
+}
+
 priv fn start_hit(x: f64,y: f64,state: ReleaseState) -> StartAction {
     if std.f64.abs(y-176.0) > 31.0 { return .Wait }
     if std.f64.abs(x-155.0) <= 142.0 {
@@ -203,7 +212,7 @@ priv fn startup(window: u64,mut full: bool) needs { Win, Gl, Wave, Web, std.task
                 }
                 time += dt
                 if drag.fire {
-                    action = start_hit(drag.x.to_f64()-w,drag.y.to_f64()-h,active)
+                    action = splash_hit(drag.x.to_f64()-w,drag.y.to_f64()-h,w,h,active)
                     drag.fire = false
                     if action == .Bypass { break }
                 }
@@ -225,7 +234,7 @@ priv fn startup(window: u64,mut full: bool) needs { Win, Gl, Wave, Web, std.task
             if !poll(window,-1,mut pause,mut full,mut drag,freq,mut last,mut dt,mut wheel,mut dx,mut dy,mut mx,mut my,mut w,mut h) {
                 action = .Close
             } else if drag.fire {
-                action = start_hit(drag.x.to_f64()-w,drag.y.to_f64()-h,state)
+                action = splash_hit(drag.x.to_f64()-w,drag.y.to_f64()-h,w,h,state)
                 drag.fire = false
             }
             if action == .Close {
@@ -272,8 +281,11 @@ priv fn splash(w: f64,h: f64,time: f64,castle: bool,progress: u64,attempt: u64,t
     }
     Gl.end()
     Gl.translate(w,h,0.0)
+    let scale = splash_scale(w,h)
+    Gl.scale(scale,scale,1.0)
+    Gl.translate(0.0,-130.0,0.0)
     let pulse = time*0.55-(time*0.55).to_u64().to_f64()
-    let r = clamp((h-110.0)*0.5,32.0,126.0)
+    let r = 126.0
     let y = -104.0-r
     disc(0.0,y,r+18.0*pulse,hue(0),0.7*(1.0-pulse),6)
     if castle {
@@ -310,7 +322,7 @@ priv fn splash(w: f64,h: f64,time: f64,castle: bool,progress: u64,attempt: u64,t
     else if state == .Newer { "NEW VERSION AVAILABLE   ${tag.replace("v","V")}" }
     else { "UP TO DATE" }
     label(status,0.0,98.0,2.0,tint)
-    let hover = start_hit(mx,my,state)
+    let hover = splash_hit(mx,my,w,h,state)
     if state == .Newer { start_button(-155.0,"DOWNLOAD UPDATE",0x83caff,hover == .Download) }
     else if failed { start_button(-155.0,"RETRY",0xffc477,hover == .Download) }
     else if state == .Unavailable { start_button(-155.0,"RETRY",0xffc477,hover == .Retry) }
@@ -322,6 +334,8 @@ priv fn splash(w: f64,h: f64,time: f64,castle: bool,progress: u64,attempt: u64,t
         label(text,-155.0,170.0,2.0,0x91adc6)
     }
     start_button(155.0,startup_label(state),0x55edb1,hover == .Bypass || hover == .Close)
+    Gl.translate(0.0,318.0,0.0)
+    filmstrips()
 }
 
 // Releases carry the artwork in the EXE. Local builds read the same ICO from disk.
