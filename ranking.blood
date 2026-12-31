@@ -132,6 +132,9 @@ priv fn results(board: [ResultRow],rank: u64,saved: bool,w: f64,h: f64,mx: f64,m
     let scale = results_scale(w,h)
     Gl.translate(w,h,0.0)
     Gl.scale(scale,scale,1.0)
+    let worlds_color: u32 = 0x82d5ff
+    let kills_color: u32 = 0xff907a
+    let points_color: u32 = 0xffffff
     let row = board[rank-1]
     let first = section_start(rank,board.len())
     Gl.begin(7)
@@ -148,17 +151,17 @@ priv fn results(board: [ResultRow],rank: u64,saved: bool,w: f64,h: f64,mx: f64,m
     }
     Gl.end()
     label("YOU HAVE FALLEN",0.0,-381.0,6.0,0xff907a)
-    stat_card(-273.0,"WORLDS","${row.worlds}",0x82d5ff)
+    stat_card(-273.0,"WORLDS","${row.worlds}",worlds_color)
     stat_card(-91.0,"SURVIVED",duration_text(row.seconds),0xf2f6ff)
-    stat_card(91.0,"KILLS","${row.kills}",0xff907a)
+    stat_card(91.0,"KILLS","${row.kills}",kills_color)
     stat_card(273.0,"POINTS","${row.points}",0xffd472)
     label("LEADERBOARD",-241.0,-190.0,3.0,0xf4f7ff)
     label("RANK $rank OF ${board.len()}",225.0,-184.0,2.0,0x55edb1)
     label("RANK",-291.0,-144.0,2.0,0xa8bdd6)
-    label("WORLDS",-141.0,-144.0,2.0,0xa8bdd6)
+    label("WORLDS",-141.0,-144.0,2.0,worlds_color)
     label("TIME",0.0,-144.0,2.0,0xa8bdd6)
-    label("KILLS",138.0,-144.0,2.0,0xa8bdd6)
-    label("POINTS",284.0,-144.0,2.0,0xffd472)
+    label("KILLS",138.0,-144.0,2.0,kills_color)
+    label("POINTS",284.0,-144.0,2.0,points_color)
     for i in 0..10 {
         let index = first+i
         let y = -98.0+i.to_f64()*39.0
@@ -172,7 +175,7 @@ priv fn results(board: [ResultRow],rank: u64,saved: bool,w: f64,h: f64,mx: f64,m
         label("${r.worlds}",-141.0,y,2.0,c)
         label(duration_text(r.seconds),0.0,y,2.0,c)
         label("${r.kills}",138.0,y,2.0,c)
-        label("${r.points}",284.0,y,2.0,if current { c } else { 0xffd472 })
+        label("${r.points}",284.0,y,2.0,points_color)
     }
     if !saved { label("SCORES NOT SAVED TO DISK",0.0,289.0,2.0,0xff907a) }
     let hover = result_action(mx,my,scale)
