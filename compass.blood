@@ -13,10 +13,22 @@ priv fn compass_cell(mut pixels: Vec<u8>) {
         for row in 0..24 {
             for col in 0..24 {
                 let x = col.to_f64()+0.5
-                let y = std.f64.abs(row.to_f64()-11.5)
-                let edge = std.f64.min(x-3.0,(22.0-x)*0.5-y)
+                let y = row.to_f64()-11.5
+                let side = std.f64.abs(x-12.0)
+                let edge = if icon == 0 {
+                    std.f64.min(x-3.0,(22.0-x)*0.5-std.f64.abs(y))
+                } else if icon == 1 {
+                    9.0-std.f64.max(side,std.f64.abs(y))
+                } else {
+                    let roof = std.f64.min(y-0.5,(10.0-y-0.92*side)*0.74)
+                    let walls = std.f64.min(8.0-side,std.f64.min(y+9.0,2.5-y))
+                    let doorway = std.f64.max(side-2.5,y+2.0)
+                    std.f64.min(std.f64.max(roof,walls),doorway)
+                }
                 let fill = clamp(edge-1.15,0.0,1.0)
-                let at = 4*(row*2048+1880+24*icon+col)
+                // Turn the house so every icon starts at the same inward-facing edge.
+                let offset = if icon == 2 { col*2048+row } else { row*2048+col }
+                let at = 4*(1880+24*icon+offset)
                 for k in 0..3 {
                     let channel = ((colors[icon] >> ((2-k)*8).to_u32()) & 255).to_f64()
                     pixels[at+k] = (255.0+(channel-255.0)*fill).to_u8()
@@ -33,8 +45,8 @@ priv fn bearing(dx: f64,dy: f64,r: f64,icon: u64) needs { Gl } {
     Gl.rotate(angle,0.0,0.0,1.0)
     Gl.begin(7)
     Gl.color(255,255,255,255)
-    // The base begins three texels into the 24-texel sprite.
-    patch(r-3.0,-12.0,24.0,24.0,(1880.0+24.0*icon.to_f64())/2048.0,0.0,24.0/2048.0,24.0/1024.0)
+    let size = 24.0
+    patch(r-3.0,-size*0.5,size,size,(1880.0+size*icon.to_f64())/2048.0,0.0,size/2048.0,size/1024.0)
     Gl.end()
     Gl.rotate(-angle,0.0,0.0,1.0)
 }

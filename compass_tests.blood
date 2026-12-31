@@ -1,0 +1,15 @@
+namespace meadow
+
+test "compass atlas distinguishes the square house and enemy arrow" {
+    let pixels = Vec.filled<u8>(2048*24*4,0)
+    compass_cell(mut pixels)
+    let corner: u64 = 4*(18*2048+1880+18)
+    assert pixels[corner+3] == 0
+    assert pixels[corner+24*4+3] == 255
+    assert pixels[corner+48*4+3] == 0
+    let roof: u64 = 4*(12*2048+1880+48+19)
+    assert pixels[roof+3] == 255
+    let base: u64 = 4*(12*2048+1880+48+5)
+    assert pixels[base+3] == 0
+    assert pixels[base+5*2048*4+3] == 255
+}
