@@ -16,6 +16,11 @@ priv fn prize_coin(kind: Supply,x: f64,y: f64,r: f64) needs { Gl } {
 
 priv fn slice_angle(step: f64) -> f64 { step*0.5235987756 }
 
+priv fn prize_label(item: Prize) -> str {
+    let dollar = "$"
+    if item.kind == .Cash { "${dollar}${item.amount}" } else { "${item.amount}%" }
+}
+
 priv fn prize_slice(item: Prize,step: f64,grow: f64) needs { Gl } {
     let r = 278.0+132.0*grow
     let y = -20.0+102.0*grow
@@ -36,7 +41,7 @@ priv fn prize_slice(item: Prize,step: f64,grow: f64) needs { Gl } {
     let text = r*0.585
     prize_coin(item.kind,dx*coin,y+dy*coin,48.0+26.0*grow)
     let size = 3.0+1.5*grow
-    label("${item.amount}%",dx*text,y+dy*text-3.0*size,size,0x051126)
+    label(prize_label(item),dx*text,y+dy*text-3.0*size,size,0x051126)
 }
 
 priv fn pin_wheel(spin: Spin) needs { Gl } {
@@ -73,26 +78,33 @@ priv fn spin_menu(spin: Spin,p: Actor,w: f64,h: f64,mx: f64,my: f64) needs { Gl 
     Gl.translate(w,h,0.0)
     Gl.scale(scale,scale,1.0)
     let tint = supply_color(.Mystery)
-    if spin.phase != .Claim {
+    let wheel = spin.skill.kind == .Spin
+    if !wheel && spin.phase != .Claim { trial_panel(spin.skill,spin.phase,p) }
+    if wheel && spin.phase != .Claim {
         label("MYSTERY SPIN",0.0,-414.0,5.0,0xffdff7)
         pin_wheel(spin)
     }
     if spin.phase == .Reveal || spin.phase == .Claim {
         let t = clamp(spin.elapsed/0.72,0.0,1.0)
         let grow = t*t*(3.0-2.0*t)
-        let item = spin.items[winning_index(spin.steps)]
+        let item = spin.earned
         tint = supply_color(item.kind)
         Gl.begin(7)
         box(0.0,0.0,w/scale,h/scale,((1.0+249.0*grow).to_u32()<<24)|0x050c1c)
         Gl.end()
         prize_slice(item,0.0,grow)
         if spin.phase == .Claim {
+            if !wheel {
+                let score = trial_score(spin.skill)
+                label("$score OF 5",0.0,-393.0,3.5,0xffdff7)
+            }
             let health = item.kind == .Medical
-            let name = if health { "HEALTH" } else { "SHIELDS" }
-            let before = if health { p.hp } else { p.shield }
+            let name = if item.kind == .Cash { "CASH" } else if health { "HEALTH" } else { "SHIELDS" }
+            let before = if item.kind == .Cash { p.cash } else if health { p.hp } else { p.shield }
             let after = prize_total(p,item)
-            label("+${item.amount}% ${name}",0.0,119.0,5.0,tint)
-            let detail = if before == 100 { "${name} ALREADY FULL" } else { "${name} FROM ${before}% TO ${after}%" }
+            let value = prize_label(item)
+            label("+$value $name",0.0,119.0,5.0,tint)
+            let detail = if item.kind == .Cash { "CASH FROM $before TO $after" } else { "${name} FROM ${before}% TO ${after}%" }
             label(detail,0.0,211.0,3.0,0xe4eeff)
         }
     }
@@ -102,6 +114,6 @@ priv fn spin_menu(spin: Spin,p: Actor,w: f64,h: f64,mx: f64,my: f64) needs { Gl 
         box(0.0,354.0,139.0,35.0,tint)
         if !hot { box(0.0,354.0,136.0,32.0,0x0c172e) }
         Gl.end()
-        label(if spin.phase == .Claim { "CLAIM" } else { "SPIN" },0.0,342.0,4.0,if hot { 0x091429 } else { tint })
+        label(if spin.phase == .Claim { "CLAIM" } else if wheel { "SPIN" } else { "START" },0.0,342.0,4.0,if hot { 0x091429 } else { tint })
     }
 }

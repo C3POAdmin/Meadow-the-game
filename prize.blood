@@ -3,6 +3,8 @@ namespace meadow
 @derive(Copy,Eq) priv enum SpinPhase { Ready, Turning, Reveal, Claim }
 @derive(Copy) priv struct Prize { priv kind: Supply, priv amount: u64 }
 priv struct Spin {
+    priv skill: Trial
+    priv earned: Prize
     priv items: Vec<Prize>
     priv phase: SpinPhase
     priv elapsed: f64
@@ -13,15 +15,37 @@ priv struct Spin {
 }
 
 priv fn empty_spin() -> Spin {
-    Spin { items: [],phase: .Ready,elapsed: 0.0,steps: 0.0,clicks: 0,kick: 0.0,whoosh: false }
+    Spin { skill: trial(.Spin,0),earned: Prize { kind: .Empty,amount: 0 },items: [],phase: .Ready,elapsed: 0.0,steps: 0.0,clicks: 0,kick: 0.0,whoosh: false }
 }
 
-priv fn new_spin(mut rng: std.rand.Rng) -> Spin {
+priv fn prize_options(p: Actor) -> Vec<Supply> {
+    let options: Vec<Supply> = [.Cash]
+    if p.hp < 100 { options.push(.Medical) }
+    if p.shield < 100 { options.push(.Shield) }
+    options
+}
+
+priv fn next_bonus(mut bag: GameBag,mut rng: std.rand.Rng,p: Actor) -> Spin {
+    bonus_for(draw_game(mut bag,mut rng),mut rng,p)
+}
+
+priv fn bonus_for(game: Challenge,mut rng: std.rand.Rng,p: Actor) -> Spin {
+    if game == .Spin { return new_spin(mut rng,p) }
+    let bonus = empty_spin()
+    bonus.skill = trial(game,(rng.unit()*1000000.0).to_u32())
+    bonus
+}
+
+priv fn new_spin(mut rng: std.rand.Rng,p: Actor) -> Spin {
     let spin = empty_spin()
-    let values: Vec<u64> = [5,5,5,10,15,25]
-    for value in values {
-        spin.items.push(Prize { kind: .Medical,amount: value })
-        spin.items.push(Prize { kind: .Shield,amount: value })
+    let options = prize_options(p)
+    let values: Vec<u64> = [5,5,10,25,10,15]
+    let cash: Vec<u64> = [1,5,10,50,3,15,2,4,6,8,20,30]
+    for kind in options {
+        for i in 0..(12/options.len()) {
+            let amount = if kind == .Cash { cash[i] } else { values[i] }
+            spin.items.push(Prize { kind: kind,amount: amount })
+        }
     }
     for i in 1..spin.items.len() {
         let j = (rng.unit()*(i+1).to_f64()).to_u64()
@@ -36,11 +60,12 @@ priv fn new_spin(mut rng: std.rand.Rng) -> Spin {
 priv fn winning_index(steps: f64) -> u64 { (12-(steps+0.5).to_u64()%12)%12 }
 
 priv fn prize_total(p: Actor,item: Prize) -> u64 {
+    if item.kind == .Cash { return p.cash+item.amount }
     let base = if item.kind == .Medical { p.hp } else { p.shield }
     std.num.min(100,base+item.amount)
 }
 
-priv fn tick_spin(mut spin: Spin,dt: f64,pressed: bool,mut p: Actor) {
+priv fn tick_bonus(mut spin: Spin,dt: f64,pressed: bool,x: f64,y: f64,mut p: Actor) {
     spin.clicks = 0
     spin.whoosh = false
     if !p.pending_spin { return }
@@ -50,10 +75,23 @@ priv fn tick_spin(mut spin: Spin,dt: f64,pressed: bool,mut p: Actor) {
     }
     if spin.phase == .Claim {
         if pressed {
-            let item = spin.items[winning_index(spin.steps)]
+            let item = spin.earned
             let total = prize_total(p,item)
-            if item.kind == .Medical { p.hp = total } else { p.shield = total }
+            if item.kind == .Cash { p.cash = total }
+            else if item.kind == .Medical { p.hp = total }
+            else { p.shield = total }
             p.pending_spin = false
+        }
+        return
+    }
+    if spin.phase == .Turning && spin.skill.kind != .Spin {
+        let before = spin.skill.hits.len()
+        play_trial(mut spin.skill,dt,pressed,x,y)
+        if spin.skill.hits.len() > before { spin.clicks = 1 }
+        if spin.skill.stage == 5 {
+            spin.earned = skill_prize(spin.skill,p)
+            spin.phase = .Reveal
+            spin.whoosh = true
         }
         return
     }
@@ -67,8 +105,28 @@ priv fn tick_spin(mut spin: Spin,dt: f64,pressed: bool,mut p: Actor) {
         spin.steps = next
         if spin.elapsed >= 5.18 {
             spin.phase = .Reveal
+            spin.earned = spin.items[winning_index(spin.steps)]
             spin.elapsed -= 5.18
             spin.whoosh = true
         }
     } else if spin.elapsed >= 0.72 { spin.phase = .Claim }
+}
+
+priv fn bonus_input(mut spin: Spin,mut p: Actor,mut audio: Mixer,mut drag: Drag,dt: f64,w: f64,h: f64,mx: f64,my: f64) {
+    let scale = results_scale(w,h)
+    let px = if drag.fire { drag.x.to_f64()-w } else { mx }
+    let py = if drag.fire { drag.y.to_f64()-h } else { my }
+    let pressed = drag.fire && (spin.phase == .Turning || spin_hit(px/scale,py/scale))
+    drag.fire = false
+    drag.moved = false
+    let before = trial_score(spin.skill)
+    tick_bonus(mut spin,dt,pressed,px/scale,py/scale,mut p)
+    if trial_score(spin.skill) > before { audio.tink_pos = 0 }
+    if spin.skill.shot {
+        let b = launch(p,0,0.0)
+        audio.fire.push(GunVoice { owner: 0,id: shot_sound(b),cursor: 0,gain: gun_gain(b,p),ending: false })
+    }
+    if spin.skill.kind == .Range && spin.skill.hold < 0.2 { hear_beams(mut audio,[],p) }
+    audio.prize_audio.pins += spin.clicks
+    if spin.whoosh { audio.prize_audio.sweep = 0 }
 }

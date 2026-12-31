@@ -20,23 +20,24 @@ test "prize wheel shuffles balanced slices and claims the indicated reward once"
     let rng = std.rand.seeded(71)
     let health = false
     let shield = false
+    let cash = false
     for _ in 0..32 {
-        let spin = new_spin(mut rng)
+        let p = actor(.Soldier,0.0,0.0,0.0)
+        p.hp = 20
+        let spin = new_spin(mut rng,p)
         let small: u64 = 0
         let green: u64 = 0
         for item in spin.items {
             if item.amount <= 10 { small += 1 }
             if item.kind == .Medical { green += 1 }
         }
-        assert green == 6 && small == 8
-        let p = actor(.Soldier,0.0,0.0,0.0)
-        p.hp = 20
+        assert green == 4 && small == 9
         p.pending_spin = true
-        tick_spin(mut spin,0.0,true,mut p)
+        tick_bonus(mut spin,0.0,true,0.0,0.0,mut p)
         assert p.pending_spin && spin.phase == .Turning
         let pins: u64 = 0
         for i in 0..125 {
-            tick_spin(mut spin,0.05,true,mut p)
+            tick_bonus(mut spin,0.05,true,0.0,0.0,mut p)
             pins += spin.clicks
             if i < 100 { assert p.pending_spin }
         }
@@ -45,33 +46,37 @@ test "prize wheel shuffles balanced slices and claims the indicated reward once"
         if prize.kind == .Medical {
             health = true
             assert p.hp == 20+prize.amount && p.shield == 0
+        } else if prize.kind == .Cash {
+            cash = true
+            assert p.cash == prize.amount
         } else {
             shield = true
             assert p.shield == prize.amount && p.hp == 20
         }
-        tick_spin(mut spin,0.1,true,mut p)
-        assert p.hp+p.shield == 20+prize.amount
+        tick_bonus(mut spin,0.1,true,0.0,0.0,mut p)
+        assert p.hp+p.shield+p.cash == 20+prize.amount
     }
-    assert health && shield
+    assert health && shield && cash
 }
 
 test "prize claim respects caps and waits until the reveal is over" {
     let rng = std.rand.seeded(9)
-    let spin = new_spin(mut rng)
     let p = actor(.Soldier,0.0,0.0,0.0)
     p.hp = 98
     p.shield = 99
+    let spin = new_spin(mut rng,p)
+    spin.items[9] = Prize { kind: .Shield,amount: 10 }
     p.pending_spin = true
     assert spin_hit(0.0,354.0) && !spin_hit(0.0,254.0)
-    tick_spin(mut spin,0.0,true,mut p)
-    tick_spin(mut spin,5.0,true,mut p)
+    tick_bonus(mut spin,0.0,true,0.0,0.0,mut p)
+    tick_bonus(mut spin,5.0,true,0.0,0.0,mut p)
     assert spin.steps == 51.0 && spin.clicks == 51 && p.pending_spin
-    tick_spin(mut spin,0.2,true,mut p)
+    tick_bonus(mut spin,0.2,true,0.0,0.0,mut p)
     assert spin.phase == .Reveal && spin.whoosh && p.pending_spin
-    tick_spin(mut spin,0.8,true,mut p)
+    tick_bonus(mut spin,0.8,true,0.0,0.0,mut p)
     assert spin.phase == .Claim && !spin.whoosh && p.pending_spin
     assert p.hp == 98 && p.shield == 99
-    tick_spin(mut spin,0.01,true,mut p)
+    tick_bonus(mut spin,0.01,true,0.0,0.0,mut p)
     assert p.hp == 100 || p.shield == 100
     assert p.hp+p.shield < 200
 }

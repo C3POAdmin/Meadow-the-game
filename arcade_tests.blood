@@ -1,0 +1,241 @@
+namespace meadow
+
+test "arcade bags use all eight skills before refilling" {
+    let rng = std.rand.seeded(11)
+    let bag = game_bag()
+    let previous = Challenge.Spin
+    let first = Challenge.Spin
+    let changed = false
+    for cycle in 0..50 {
+        let seen: Vec<Challenge> = []
+        for i in 0..8 {
+            let next = draw_skill(mut bag,mut rng)
+            assert next != .Spin
+            for old in seen { assert old != next }
+            if i == 0 {
+                if cycle == 0 { first = next }
+                else {
+                    assert next != previous
+                    if first != next { changed = true }
+                }
+            }
+            seen.push(next)
+            previous = next
+        }
+        assert bag.pool.is_empty()
+    }
+    assert changed
+}
+
+test "arcade mystery chance is ten percent on every world" {
+    for world in 0..world_count() {
+        let count: u64 = 0
+        for i in 0..1000 {
+            if loot(world,(i.to_f64()+0.5)/1000.0,0.5) == .Mystery { count += 1 }
+        }
+        assert count == 100
+    }
+}
+
+test "arcade independent spins never consume skills and may repeat" {
+    let rng = std.rand.seeded(75)
+    let bag = game_bag()
+    let count: u64 = 0
+    let consecutive = false
+    let previous = false
+    for _ in 0..9000 {
+        let n = bag.pool.len()
+        let spin = draw_game(mut bag,mut rng) == .Spin
+        if spin {
+            count += 1
+            assert bag.pool.len() == n
+            if previous { consecutive = true }
+        }
+        previous = spin
+    }
+    assert consecutive && count > 850 && count < 1150
+}
+
+test "arcade full bars guarantee cash and every game can pay one to fifty" {
+    let p = actor(.Soldier,0.0,0.0,0.0)
+    p.shield = 100
+    let rng = std.rand.seeded(13)
+    let wheel = new_spin(mut rng,p)
+    let low = false
+    let high = false
+    for item in wheel.items {
+        assert item.kind == .Cash && item.amount >= 1 && item.amount <= 50
+        if item.amount == 1 { low = true }
+        if item.amount == 50 { high = true }
+    }
+    assert low && high
+    let bag = game_bag()
+    for _ in 0..8 {
+        let g = trial(draw_skill(mut bag,mut rng),0)
+        low = false
+        high = false
+        for i in 0..128 {
+            g.seed = i.to_u32()
+            g.hits = [false,false,false,false,false]
+            let miss = skill_prize(g,p)
+            assert miss.kind == .Cash && miss.amount <= 8
+            if miss.amount == 1 { low = true }
+            g.hits = [true,true,true,true,true]
+            let win = skill_prize(g,p)
+            assert win.kind == .Cash && win.amount > 40 && win.amount <= 50
+            if win.amount == 50 { high = true }
+        }
+        assert low && high
+    }
+}
+
+test "arcade skill games finish and claim exactly once with no play input" {
+    let rng = std.rand.seeded(85)
+    let bag = game_bag()
+    for _ in 0..8 {
+        let bonus = empty_spin()
+        bonus.skill = trial(draw_skill(mut bag,mut rng),22)
+        let p = actor(.Soldier,0.0,0.0,0.0)
+        p.shield = 100
+        p.cash = 110
+        p.pending_spin = true
+        tick_bonus(mut bonus,0.01,true,0.0,354.0,mut p)
+        for _ in 0..620 { tick_bonus(mut bonus,0.05,false,0.0,0.0,mut p) }
+        assert bonus.phase == .Claim && bonus.skill.hits.len() == 5
+        assert p.pending_spin && p.cash == 110
+        for _ in 0..2 { tick_bonus(mut bonus,0.0,true,0.0,354.0,mut p) }
+        assert !p.pending_spin && p.cash == 110+bonus.earned.amount
+    }
+}
+
+test "arcade all eight skills can earn a perfect score through their controls" {
+    let rng = std.rand.seeded(71)
+    let bag = game_bag()
+    for _ in 0..8 {
+        let g = trial(draw_skill(mut bag,mut rng),87)
+        for _ in 0..1800 {
+            if g.stage == 5 { break }
+            let x = 0.0
+            let y = 0.0
+            let click = false
+            if g.kind == .Strike { click = std.f64.abs(strike_pos(g)-strike_zone(g)) < 10.0 }
+            if g.kind == .Lock { click = aligned(lock_angle(g),lock_zone(g),0.14) }
+            if g.kind == .Stack { click = std.f64.abs(moving_slab(g).x) < 10.0 }
+            if g.kind == .Knife {
+                click = true
+                for old in g.blades {
+                    if aligned(old+blade_angle(g),1.570796327,0.48) { click = false }
+                }
+            }
+            if g.kind == .Range {
+                let (tx,ty) = range_target(g)
+                x = tx
+                y = ty
+                click = g.time > 0.25
+            }
+            if g.kind == .Gravity {
+                // From the launch rail the ball needs about 335 ms to reach the cap.
+                click = g.flip != gate_side(g) && (1.9-g.time)/trial_rate(g) <= 0.345
+            }
+            if g.kind == .Shield {
+                x = std.f64.cos(trial_pattern(g)*6.28)*100.0
+                y = std.f64.sin(trial_pattern(g)*6.28)*100.0
+            }
+            if g.kind == .Wire { y = wire_y(g,0.0) }
+            play_trial(mut g,0.02,click,x,y)
+        }
+        assert g.stage == 5 && trial_score(g) == 5
+    }
+}
+
+test "arcade excludes full bars without losing cash when only one bar is full" {
+    let p = actor(.Soldier,0.0,0.0,0.0)
+    let rng = std.rand.seeded(11)
+    for _ in 0..2 {
+        let wheel = new_spin(mut rng,p)
+        let cash: u64 = 0
+        for item in wheel.items {
+            if item.kind == .Cash { cash += 1 }
+            else if p.hp == 100 { assert item.kind == .Shield }
+            else { assert item.kind == .Medical }
+        }
+        assert cash == 6 && wheel.items.len() == 12
+        p.hp = 70
+        p.shield = 100
+    }
+}
+
+test "arcade every skill starts at normal speed and accelerates each stage" {
+    for kind in skills() {
+        let g = trial(kind,33)
+        let limit = trial_limit(g)
+        let previous = 0.0
+        for i in 0..5 {
+            g.stage = i
+            g.time = 0.0
+            let angle = g.rotation
+            play_trial(mut g,0.05,false,0.0,0.0)
+            let rate = g.time/0.05
+            let increment = if kind == .Shield { 0.6 } else if kind == .Lock { 0.4 } else { 0.2 }
+            assert std.f64.abs(rate-(1.0+increment*i.to_f64())) < 0.00001
+            assert rate > previous && trial_limit(g) == limit
+            if kind == .Knife { assert std.f64.abs(g.rotation-angle-g.time) < 0.00001 }
+            previous = rate
+        }
+        g.hold = 0.42
+        play_trial(mut g,0.1,false,0.0,0.0)
+        assert std.f64.abs(g.hold-0.32) < 0.00001
+    }
+}
+
+test "arcade gravity cannot recover by sliding up the pole" {
+    let g = trial(.Gravity,11)
+    g.time = 1.68
+    g.height = 50.0
+    g.speed = -550.0
+    g.flip = -1.0
+    for _ in 0..3 { play_trial(mut g,0.1,false,0.0,0.0) }
+    assert g.hits.len() == 1 && !g.hits[0]
+}
+
+test "arcade gravity rejects a trailing edge landing on both sides" {
+    for stage in 0..5 {
+        let g = trial(.Gravity,17)
+        g.stage = stage
+        let side = gate_side(g)
+        // Already past the leading edge and clear at the centre. Clip the back half.
+        g.height = -56.0*side
+        g.time = 1.90
+        g.speed = 410.0*side*trial_rate(g)
+        g.flip = side
+        for _ in 0..4 { play_trial(mut g,0.05,false,0.0,0.0) }
+        assert g.hits.len() == 1 && !g.hits[0]
+    }
+}
+
+test "arcade gravity centred landings score and both edges miss" {
+    for stage in 0..5 {
+        for offset in [-20.0f64,-8.0,0.0,8.0,20.0] {
+            let g = trial(.Gravity,17)
+            g.stage = stage
+            let side = gate_side(g)
+            g.time = 1.9-offset*1.9/474.0-0.01
+            g.height = -25.0*side
+            g.speed = 400.0*side*trial_rate(g)
+            g.flip = side
+            play_trial(mut g,0.1,false,0.0,0.0)
+            assert g.hits.len() == 1
+            assert g.hits[0] == (std.f64.abs(offset) <= 11.0)
+            if g.hits[0] { assert g.height*side == -21.0 }
+        }
+    }
+}
+
+test "arcade gravity flying past the platform is a miss" {
+    let g = trial(.Gravity,24)
+    g.height = -142.0
+    g.flip = -1.0
+    g.time = 1.89
+    for _ in 0..3 { play_trial(mut g,0.1,false,0.0,0.0) }
+    assert g.hits.len() == 1 && !g.hits[0]
+}

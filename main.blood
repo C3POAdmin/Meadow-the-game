@@ -22,7 +22,7 @@ pub fn main() -> u8 {
     0
 }
 
-priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>) -> bool needs { Win, Gl, Wave } {
+priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>,mut bag: GameBag) -> bool needs { Win, Gl, Wave } {
     grass()
     stone_texture(13)
     stone_texture(14)
@@ -140,13 +140,7 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>) -> bool
         }
         if group[0].pending_spin {
             started += frame_ticks
-            let scale = results_scale(w,h)
-            let pressed = drag.fire && spin_hit((drag.x.to_f64()-w)/scale,(drag.y.to_f64()-h)/scale)
-            drag.fire = false
-            drag.moved = false
-            tick_spin(mut spin,dt,pressed,mut group[0])
-            audio.prize_audio.pins += spin.clicks
-            if spin.whoosh { audio.prize_audio.sweep = 0 }
+            bonus_input(mut spin,mut group[0],mut audio,mut drag,dt,w,h,mx,my)
             if !group[0].pending_spin {
                 audio.tink_pos = 0
                 pause = .Playing
@@ -292,7 +286,7 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>) -> bool
             continue
         }
         if group[0].pending_spin {
-            spin = new_spin(mut rng)
+            spin = next_bonus(mut bag,mut rng,group[0])
             pause = .Hidden
             audio.voices.clear()
             audio.fire.clear()

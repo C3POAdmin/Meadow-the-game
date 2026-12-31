@@ -1,0 +1,149 @@
+namespace meadow
+
+// Test picker. Slots 0..8 start a game and the remaining buttons configure the rifleman.
+priv fn lab_center(i: u64) -> (f64,f64) {
+    let x = (i%3).to_f64()*270.0-270.0
+    if i < 9 { return (x,-176.0+(i/3).to_f64()*98.0) }
+    if i < 12 { return (x,183.0) }
+    (x,286.0)
+}
+
+priv fn lab_hit(x: f64,y: f64) -> u64 {
+    for i in 0..15 {
+        let (cx,cy) = lab_center(i)
+        if std.f64.abs(x-cx) <= 127.0 && std.f64.abs(y-cy) <= 36.0 { return i }
+    }
+    15
+}
+
+priv fn lab_action(i: u64,games: [Challenge],mut p: Actor,mut bag: GameBag,mut rng: std.rand.Rng,mut spin: Spin) {
+    if i < 9 || i == 12 {
+        p.pending_spin = true
+        spin = if i == 12 { next_bonus(mut bag,mut rng,p) } else { bonus_for(games[i],mut rng,p) }
+    } else if i == 9 { p.hp = if p.hp == 100 { 50 } else { 100 } }
+    else if i == 10 { p.shield = if p.shield == 100 { 25 } else { 100 } }
+    else if i == 11 { p.gear = (p.gear+1)%7 }
+    else if i == 13 {
+        p.hp = 50
+        p.shield = 25
+        p.cash = 0
+        p.gear = 0
+        bag = game_bag()
+    }
+}
+
+priv fn lab_picker(games: [Challenge],p: Actor,hover: u64) needs { Gl } {
+    label("MEADOW",0.0,-395.0,8.0,0xabffde)
+    label("MINI GAME TEST",0.0,-304.0,3.0,0xff9cd9)
+    label("CLICK TO CHANGE",0.0,90.0,2.3,0x93b5d1)
+    for i in 0..15 {
+        let (x,y) = lab_center(i)
+        let title = ""
+        let color: u32 = 0x9aeaff
+        if i < 9 {
+            let (name,_) = trial_text(games[i])
+            title = name
+            if i == 8 { color = supply_color(.Mystery) }
+        } else if i == 9 {
+            title = "HEALTH ${p.hp}%"
+            color = supply_color(.Medical)
+        } else if i == 10 {
+            title = "SHIELDS ${p.shield}%"
+            color = supply_color(.Shield)
+        } else if i == 11 {
+            title = gun(p.gear).name
+            color = supply_color(.Cash)
+        } else if i == 12 {
+            title = "RANDOM TOKEN"
+            color = supply_color(.Mystery)
+        } else if i == 13 { title = "RESET" }
+        else { title = "EXIT" }
+        Gl.begin(7)
+        box(x,y,127.0,36.0,color)
+        box(x,y,125.0,34.0,if i == hover { 0x385777 } else { 0x101f36 })
+        Gl.end()
+        label(title,x,y-6.5,2.05,color)
+    }
+    label("CASH ${p.cash}     R TO RETURN     NO SAVES",0.0,372.0,2.25,0xc2d8f1)
+}
+
+priv fn run_lab(window: u64,mut full: bool) needs { Win, Gl, Wave } {
+    atlas()
+    let games = skills()
+    games.push(.Spin)
+    let p = actor(.Soldier,0.0,0.0,0.0)
+    p.hp = 50
+    p.shield = 25
+    let bag = game_bag()
+    let spin = empty_spin()
+    let rng = std.rand.seeded(Win.ticks().to_u64())
+    let audio = mixer()
+    let output = speakers()
+    let freq: i64 = 0
+    let last: i64 = 0
+    Win.frequency(mut freq)
+    Win.counter(mut last)
+    let pause: PauseMode = .Hidden
+    let drag = Drag { active: false,fire: false,moved: false,x: 0,y: 0 }
+    let w = 700.0
+    let h = 500.0
+    let dt = 0.0
+    let wheel = 1.0
+    let dx = 0.0
+    let dy = 0.0
+    let mx = 0.0
+    let my = 0.0
+    while poll(window,-1,mut pause,mut full,mut drag,freq,mut last,mut dt,mut wheel,mut dx,mut dy,mut mx,mut my,mut w,mut h) {
+        let scale = results_scale(w,h)
+        if wheel < 0.0 {
+            p.pending_spin = false
+            audio.fire.clear()
+            audio.prize_audio = prize_audio()
+            drag.fire = false
+        }
+        if p.pending_spin {
+            bonus_input(mut spin,mut p,mut audio,mut drag,dt,w,h,mx,my)
+            if !p.pending_spin { audio.tink_pos = 0 }
+        } else if drag.fire {
+            let i = lab_hit((drag.x.to_f64()-w)/scale,(drag.y.to_f64()-h)/scale)
+            if i == 14 { break }
+            lab_action(i,games,mut p,mut bag,mut rng,mut spin)
+            drag.fire = false
+        }
+        playback(mut output,mut audio,1.0)
+        projection(w,h)
+        Gl.disable(0x0de1)
+        Gl.enable(0x0be2)
+        Gl.blend(0x0302,0x0303)
+        Gl.begin(7)
+        box(w,h,w,h,0x070f1f)
+        Gl.end()
+        if p.pending_spin { spin_menu(spin,p,w,h,mx,my) }
+        else {
+            Gl.translate(w,h,0.0)
+            Gl.scale(scale,scale,1.0)
+            lab_picker(games,p,lab_hit(mx/scale,my/scale))
+        }
+        let _ = present(full,w,h,mx,my,pause)
+    }
+    silence(output)
+}
+
+test "lab picker opens all games with isolated equipment and reward settings" {
+    let p = actor(.Soldier,0.0,0.0,0.0)
+    let bag = game_bag()
+    let games = skills()
+    games.push(.Spin)
+    let rng = std.rand.seeded(4)
+    let spin = empty_spin()
+    for i in 0..15 {
+        let (x,y) = lab_center(i)
+        assert lab_hit(x,y) == i
+        lab_action(i,games,mut p,mut bag,mut rng,mut spin)
+        if i < 9 { assert p.pending_spin && spin.skill.kind == games[i] }
+        if i == 11 { assert p.hp == 50 && p.shield == 100 && p.gear == 1 }
+        if i == 13 { assert p.hp == 50 && p.shield == 25 && p.gear == 0 }
+        p.pending_spin = false
+    }
+    assert lab_hit(0.0,100.0) == 15
+}

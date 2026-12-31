@@ -1,0 +1,275 @@
+namespace meadow
+
+@derive(Copy,Eq) priv enum Challenge { Spin, Strike, Lock, Range, Stack, Shield, Knife, Gravity, Wire }
+priv struct GameBag { priv pool: Vec<Challenge>,priv last: Challenge,priv started: bool }
+
+priv fn game_bag() -> GameBag { GameBag { pool: [],last: .Spin,started: false } }
+
+priv fn draw_game(mut bag: GameBag,mut rng: std.rand.Rng) -> Challenge {
+    // The wheel can appear on any pickup, including two in a row.
+    if rng.unit() < 1.0/9.0 { return .Spin }
+    draw_skill(mut bag,mut rng)
+}
+
+priv fn skills() -> Vec<Challenge> {
+    [.Strike,.Lock,.Range,.Stack,.Shield,.Knife,.Gravity,.Wire]
+}
+
+priv fn draw_skill(mut bag: GameBag,mut rng: std.rand.Rng) -> Challenge {
+    let refill = bag.pool.is_empty()
+    if refill { bag.pool = skills() }
+    // Exclude the previous draw only at the boundary between bags.
+    let limit = bag.pool.len()
+    if refill && bag.started {
+        limit -= 1
+        for i in 0..limit {
+            if bag.pool[i] == bag.last {
+                bag.pool.swap(i,limit)
+                break
+            }
+        }
+    }
+    let index = (rng.unit()*limit.to_f64()).to_u64()
+    bag.last = bag.pool[index]
+    bag.started = true
+    let _ = bag.pool.try_remove(index)
+    bag.last
+}
+
+@derive(Copy) priv struct Slab { priv x: f64,priv half: f64 }
+priv struct Trial {
+    priv kind: Challenge
+    priv seed: u32
+    priv stage: u64
+    priv time: f64
+    priv hold: f64
+    priv hits: Vec<bool>
+    priv falling: Slab
+    priv stack: Vec<Slab>
+    priv blades: Vec<f64>
+    priv rotation: f64
+    priv aim_x: f64
+    priv aim_y: f64
+    priv flip: f64
+    priv speed: f64
+    priv height: f64
+    priv outside: f64
+    priv shot: bool
+}
+
+priv fn trial(kind: Challenge,seed: u32) -> Trial {
+    Trial { kind: kind,seed: seed,stage: 0,time: 0.0,hold: 0.0,hits: [],
+        falling: Slab { x: 0.0,half: 0.0 },stack: [Slab { x: 0.0,half: 120.0 }],rotation: 0.0,blades: [0.65,2.35,4.25],
+        aim_x: 0.0,aim_y: 0.0,flip: -1.0,speed: 0.0,height: -142.0,outside: 0.0,shot: false }
+}
+
+priv fn trial_score(g: Trial) -> u64 {
+    let total: u64 = 0
+    for hit in g.hits { if hit { total += 1 } }
+    total
+}
+
+priv fn skill_prize(g: Trial,p: Actor) -> Prize {
+    let options = prize_options(p)
+    let kind = options[g.seed.to_u64()%options.len()]
+    let score = trial_score(g)
+    if kind == .Cash {
+        let span: u64 = if score == 5 { 10 } else { 8 }
+        return Prize { kind: kind,amount: 1+score*8+hash(g.seed,77).to_u64()%span }
+    }
+    Prize { kind: kind,amount: 5+4*score }
+}
+
+priv fn trial_limit(g: Trial) -> f64 {
+    match g.kind {
+        .Shield => 2.25,
+        .Gravity => 1.9*gate_distance()/(308.0-ball_x()),
+        .Wire => 1.8,
+        .Range => 3.0,
+        _ => 5.0
+    }
+}
+
+priv fn trial_pattern(g: Trial) -> f64 {
+    (hash(g.seed,g.stage.to_u32())%10000).to_f64()/10000.0
+}
+
+priv fn strike_pos(g: Trial) -> f64 { 292.0*std.f64.sin(g.time*2.6) }
+priv fn strike_zone(g: Trial) -> f64 { 410.0*trial_pattern(g)-205.0 }
+priv fn strike_width(g: Trial) -> f64 { 61.0-6.0*g.stage.to_f64() }
+priv fn lock_angle(g: Trial) -> f64 {
+    let dir: f64 = if g.stage%2 == 0 { 1.0 } else { -1.0 }
+    dir*g.time*2.35
+}
+priv fn lock_zone(g: Trial) -> f64 { 1.0+4.28*trial_pattern(g) }
+priv fn lock_width(g: Trial) -> f64 { 0.48-0.045*g.stage.to_f64() }
+priv fn aligned(a: f64,b: f64,width: f64) -> bool { std.f64.cos(a-b) >= std.f64.cos(width) }
+
+priv fn range_target(g: Trial) -> (f64,f64) {
+    let phase = 6.28*trial_pattern(g)
+    (251.0*std.f64.sin(phase+g.time*1.6),115.0*std.f64.cos(phase-g.time*2.1)-28.0)
+}
+priv fn target_radius(g: Trial) -> f64 { 52.0-4.0*g.stage.to_f64() }
+
+priv fn moving_slab(g: Trial) -> Slab {
+    let top = g.stack[g.stack.len()-1]
+    let side: f64 = if g.stage%2 == 0 { 1.0 } else { -1.0 }
+    Slab { x: side*(340.0-top.half)*std.f64.cos(g.time*1.85),half: top.half }
+}
+
+priv fn place_slab(mut g: Trial) -> bool {
+    let top = g.stack[g.stack.len()-1]
+    let slab = moving_slab(g)
+    g.falling = slab
+    let overlap = top.half-0.5*std.f64.abs(top.x-slab.x)
+    if overlap < 3.0 { return false }
+    g.stack.push(Slab { x: (top.x+slab.x)*0.5,half: overlap })
+    true
+}
+
+priv fn blade_angle(g: Trial) -> f64 {
+    1.7*g.rotation+0.37*std.f64.sin(2.8*g.rotation)+(g.seed%10).to_f64()
+}
+
+priv fn plant_blade(mut g: Trial) -> bool {
+    let angle = 1.570796327-blade_angle(g)
+    for old in g.blades { if aligned(old,angle,0.39) { return false } }
+    g.blades.push(angle)
+    true
+}
+
+priv fn gate_side(g: Trial) -> f64 {
+    if g.stage == 0 || trial_pattern(g) < 0.5 { 1.0 } else { -1.0 }
+}
+
+priv fn trial_rate(g: Trial) -> f64 {
+    let increment = match g.kind { .Shield => 0.6, .Lock => 0.4, _ => 0.2 }
+    1.0+increment*g.stage.to_f64()
+}
+
+priv fn ball_x() -> f64 { -166.0 }
+priv fn ball_radius() -> f64 { 16.0 }
+priv fn pole_half() -> f64 { 21.0 }
+priv fn cap_half() -> f64 { 27.0 }
+priv fn cap_height() -> f64 { 5.0 }
+
+priv fn gate_distance() -> f64 { 308.0-ball_x()+cap_half()+ball_radius()+1.0 }
+
+priv fn gate_at(g: Trial,time: f64) -> f64 {
+    308.0-gate_distance()*time/trial_limit(g)
+}
+
+priv fn gate_contact(g: Trial) -> bool {
+    let dx = std.f64.abs(gate_at(g,g.time)-ball_x())
+    let y = g.height*gate_side(g)
+    let shaft = std.f64.hypot(std.f64.max(0.0,dx-pole_half()),std.f64.max(0.0,-y))
+    let cap = std.f64.hypot(std.f64.max(0.0,dx-cap_half()),std.f64.max(0.0,std.f64.abs(y)-cap_height()))
+    std.f64.min(shaft,cap) <= ball_radius()
+}
+
+// Resolve the crossing in short steps so a slow frame cannot skip the pole.
+priv fn pass_gate(mut g: Trial,step: f64,pressed: bool) {
+    if pressed { g.flip = -g.flip }
+    let rate = trial_rate(g)
+    let end = g.time+step
+    let n = (step*240.0).to_u64()+1
+    let dt = step/(rate*n.to_f64())
+    let side = gate_side(g)
+    let face = -cap_height()-ball_radius()
+    for _ in 0..n {
+        let before = g.height*side
+        let acceleration = g.flip*2150.0
+        g.height += (g.speed+0.5*acceleration*dt)*dt
+        g.speed += acceleration*dt
+        if std.f64.abs(g.height) >= 142.0 {
+            g.height = clamp(g.height,-142.0,142.0)
+            g.speed = 0.0
+        }
+        // Test horizontal alignment at the instant the ball reaches the flat face.
+        let after = g.height*side
+        if before < face && after >= face {
+            let fraction = (face-before)/(after-before)
+            let contact_time = g.time+dt*rate*fraction
+            let offset = std.f64.abs(gate_at(g,contact_time)-ball_x())
+            if offset <= cap_half() {
+                g.time = contact_time
+                g.height = face*side
+                g.speed = 0.0
+                finish_attempt(mut g,offset+ball_radius() <= cap_half())
+                return
+            }
+        }
+        g.time += dt*rate
+        if gate_contact(g) {
+            finish_attempt(mut g,false)
+            return
+        }
+    }
+    g.time = end
+    if g.time >= trial_limit(g) { finish_attempt(mut g,false) }
+}
+
+priv fn wire_y(g: Trial,x: f64) -> f64 {
+    let t = x*0.011+g.time+g.stage.to_f64()*trial_limit(g)
+    105.0*std.f64.sin(t*1.26)+40.0*std.f64.cos(t*2.39+(g.seed%10).to_f64())
+}
+
+priv fn finish_attempt(mut g: Trial,hit: bool) {
+    g.hits.push(hit)
+    g.hold = if g.kind == .Wire && g.stage < 4 { 0.0 } else { 0.42 }
+}
+
+priv fn next_attempt(mut g: Trial) {
+    g.stage += 1
+    g.time = 0.0
+    g.outside = 0.0
+    if g.kind == .Gravity {
+        g.flip = -gate_side(g)
+        g.height = 142.0*g.flip
+        g.speed = 0.0
+    }
+}
+
+// Timed challenges use the cursor continuously. Click challenges judge the last displayed pose.
+priv fn play_trial(mut g: Trial,dt: f64,pressed: bool,x: f64,y: f64) {
+    g.shot = false
+    if g.hold > 0.0 {
+        g.hold = std.f64.max(0.0,g.hold-dt)
+        if g.hold == 0.0 { next_attempt(mut g) }
+        return
+    }
+    // Accelerate the live challenge only. Hit feedback and reward animations stay in real time.
+    let limit = trial_limit(g)
+    let step = std.f64.min(limit-g.time,dt*trial_rate(g))
+    g.aim_x = x
+    g.aim_y = clamp(y,-210.0,210.0)
+    if g.kind == .Gravity {
+        pass_gate(mut g,step,pressed)
+        return
+    }
+    if g.kind == .Wire && (g.stage > 0 || g.time > 0.55) && std.f64.abs(g.aim_y-wire_y(g,0.0)) > 45.0 {
+        g.outside += step
+    }
+    if pressed && g.kind != .Shield && g.kind != .Gravity && g.kind != .Wire {
+        let hit = false
+        if g.kind == .Strike { hit = std.f64.abs(strike_pos(g)-strike_zone(g)) <= strike_width(g) }
+        if g.kind == .Lock { hit = aligned(lock_angle(g),lock_zone(g),lock_width(g)) }
+        if g.kind == .Stack { hit = place_slab(mut g) }
+        if g.kind == .Knife { hit = plant_blade(mut g) }
+        if g.kind == .Range {
+            let (tx,ty) = range_target(g)
+            g.shot = true
+            hit = std.f64.hypot(x-tx,y-ty) <= target_radius(g)
+        }
+        finish_attempt(mut g,hit)
+        return
+    }
+    if g.kind == .Knife { g.rotation += step }
+    g.time += step
+    if g.time < limit { return }
+    let hit = false
+    if g.kind == .Shield { hit = aligned(std.f64.atan2(y,x),trial_pattern(g)*6.28,0.56) }
+    if g.kind == .Wire { hit = g.outside < 0.3 }
+    finish_attempt(mut g,hit)
+    if g.hold == 0.0 { next_attempt(mut g) }
+}

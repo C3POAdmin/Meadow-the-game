@@ -1,0 +1,251 @@
+namespace meadow
+
+priv fn trial_text(kind: Challenge) -> (str,str) {
+    match kind {
+        .Strike => ("PERFECT STRIKE","CLICK WHEN THE NEEDLE IS IN GREEN"),
+        .Lock => ("LOCKBREAKER","CLICK WHEN THE DOT ENTERS THE GREEN ARC"),
+        .Range => ("TARGET RANGE","AIM AND CLICK THE MOVING TARGET"),
+        .Stack => ("STACK TOWER","CLICK TO DROP THE BLOCK ON THE TOWER"),
+        .Shield => ("SHIELD DEFLECTOR","AIM THE SHIELD AT EACH INCOMING ORB"),
+        .Knife => ("KNIFE THROW","CLICK TO THROW BETWEEN THE BLADES"),
+        .Gravity => ("GRAVITY SWITCH","CLICK TO LAND ON THE GREEN PLATFORM"),
+        .Wire => ("WIRE CUTTER","MOVE UP AND DOWN TO STAY IN THE WIRE"),
+        .Spin => ("MYSTERY SPIN","")
+    }
+}
+
+priv fn trial_panel(g: Trial,phase: SpinPhase,p: Actor) needs { Gl } {
+    let (title,hint) = trial_text(g.kind)
+    let ready = phase == .Ready
+    let accent = supply_color(.Mystery)
+    Gl.begin(7)
+    box(0.0,0.0,398.0,422.0,0x98406a91)
+    box(0.0,0.0,395.0,419.0,0xfa081325)
+    box(0.0,0.0,370.0,240.0,0x040b18)
+    for i in 0..15 {
+        box((i.to_f64()-7.0)*48.0,0.0,0.65,238.0,0x102036)
+    }
+    for i in 0..9 { box(0.0,(i.to_f64()-4.0)*48.0,369.0,0.65,0x102036) }
+    let left = 1.0-clamp(g.time/trial_limit(g),0.0,1.0)
+    box(0.0,242.0,370.0,2.0,0x294562)
+    box(370.0*(left-1.0),242.0,370.0*left,2.0,if left < 0.25 { 0xff866b } else { 0x58ddff })
+    Gl.end()
+    label(title,0.0,-385.0,5.0,0xffddf5)
+    label(hint,0.0,-303.0,2.6,0xb8eaff)
+    if g.kind == .Strike { strike_art(g) }
+    if g.kind == .Lock { lock_art(g) }
+    if g.kind == .Stack { stack_art(g) }
+    if g.kind == .Knife { knife_art(g) }
+    if g.kind == .Range { range_art(g,p) }
+    if g.kind == .Shield { deflector_art(g) }
+    if g.kind == .Gravity { gravity_art(g) }
+    if g.kind == .Wire { wire_art(g) }
+    for i in 0..5 {
+        let x = (i.to_f64()-2.0)*52.0
+        let color: u32 = if i < g.hits.len() { if g.hits[i] { 0x64ffb1 } else { 0xff7265 } } else if i == g.stage { accent } else { 0x54708b }
+        disc(x,284.0,12.0,color,1.0,if i < g.hits.len() { 5 } else { 6 })
+    }
+    if !ready {
+        let score = trial_score(g)
+        if g.hold > 0.0 {
+            let success = g.hits[g.hits.len()-1]
+            label(if success { "HIT" } else { "MISS" },0.0,346.0,4.0,if success { 0x60f599 } else { 0xff8672 })
+        } else {
+            label("$score OF 5",0.0,346.0,3.5,0xffdef8)
+        }
+    }
+}
+
+priv fn strike_art(g: Trial) needs { Gl } {
+    let x = strike_pos(g)
+    Gl.begin(7)
+    box(0.0,0.0,315.0,52.0,0x204464)
+    box(0.0,0.0,307.0,44.0,0x0b1930)
+    box(strike_zone(g),0.0,strike_width(g),44.0,0x36da93)
+    for i in 0..25 {
+        box((i.to_f64()-12.0)*24.3,0.0,1.3,if i%4 == 0 { 25.0 } else { 12.0 },0x99c1ecff)
+    }
+    box(x,0.0,7.0,72.0,0x041122)
+    box(x,0.0,4.0,70.0,0xfff8cc)
+    Gl.end()
+    disc(x,-78.0,16.0,0xffcd47,1.0,5)
+}
+
+priv fn lit_arc(a: f64,width: f64,r: f64,thick: f64,color: u32) needs { Gl } {
+    Gl.begin(8)
+    paint(color)
+    for i in 0..40 {
+        let theta = a+width*(2.0*i.to_f64()/39.0-1.0)
+        let x = std.f64.cos(theta)
+        let y = std.f64.sin(theta)
+        Gl.point(x*(r-thick),y*(r-thick))
+        Gl.point(x*(r+thick),y*(r+thick))
+    }
+    Gl.end()
+}
+
+priv fn lock_art(g: Trial) needs { Gl } {
+    let r = 181.0-20.0*g.stage.to_f64()
+    for i in 0..5 {
+        disc(0.0,0.0,181.0-i.to_f64()*20.0,if i < g.hits.len() && g.hits[i] { 0x54f2b2 } else { 0x406388 },0.8,6)
+    }
+    lit_arc(lock_zone(g),lock_width(g),r,10.0,0x44ef96)
+    let a = lock_angle(g)
+    limb(0.0,0.0,r*std.f64.cos(a),r*std.f64.sin(a),2.0,0xffdc76)
+    disc(r*std.f64.cos(a),r*std.f64.sin(a),13.0,0xffed93,1.0,5)
+    disc(0.0,0.0,53.0,0x37577e,1.0,5)
+    oval(0.0,-8.0,12.0,12.0,0x040d22)
+    limb(0.0,-8.0,0.0,19.0,6.0,0x040d22)
+}
+
+priv fn slab_art(b: Slab,y: f64,tint: u32) needs { Gl } {
+    Gl.begin(7)
+    box(b.x,y,b.half,22.0,tint)
+    box(b.x,y-16.0,b.half,2.0,0x99ffffff)
+    box(b.x,y+17.0,b.half,5.0,0x6400091c)
+    Gl.end()
+}
+
+priv fn stack_art(g: Trial) needs { Gl } {
+    let dropping = g.hold > 0.16 && g.time < trial_limit(g)
+    let count = g.stack.len()
+    if dropping && g.hits[g.stage] { count -= 1 }
+    for i in 0..count {
+        slab_art(g.stack[i],178.0-i.to_f64()*46.0,if i%2 == 0 { 0x449ae2 } else { 0x4be2cc })
+    }
+    if dropping {
+        let t = (0.42-g.hold)/0.26
+        let distance = if g.hits[g.stage] { 358.0-count.to_f64()*46.0 } else { 396.0 }
+        slab_art(g.falling,-180.0+distance*t*t,0xffbd58)
+    } else if g.hold == 0.0 && g.stage < 5 {
+        let b = moving_slab(g)
+        let floor = 156.0-g.stack.len().to_f64()*46.0
+        Gl.begin(7)
+        box(b.x,(floor-158.0)*0.5,b.half,(floor+158.0)*0.5,0x19ffb968)
+        Gl.end()
+        slab_art(b,-180.0,0xffbd58)
+    }
+}
+
+priv fn blade_art(a: f64,r: f64,handle: u32) needs { Gl } {
+    let x = std.f64.cos(a)
+    let y = std.f64.sin(a)
+    limb(x*r,y*r,x*(r+38.0),y*(r+38.0),7.0,0xe6f5ff)
+    limb(x*(r+38.0),y*(r+38.0),x*(r+64.0),y*(r+64.0),6.5,handle)
+    limb(x*(r+38.0)-y*12.0,y*(r+38.0)+x*12.0,x*(r+38.0)+y*12.0,y*(r+38.0)-x*12.0,3.0,0xffc153)
+}
+
+priv fn knife_art(g: Trial) needs { Gl } {
+    Gl.translate(0.0,-42.0,0.0)
+    disc(0.0,0.0,116.0,0xb47347,1.0,5)
+    for i in 1..5 { disc(0.0,0.0,25.0*i.to_f64(),0xffde85,0.54,6) }
+    let throwing = g.hold > 0.27 && g.time < trial_limit(g)
+    let count = g.blades.len()
+    if throwing && g.hits[g.stage] { count -= 1 }
+    for i in 0..count { blade_art(g.blades[i]+blade_angle(g),105.0,0xff5e78) }
+    if throwing { blade_art(1.570796327,105.0+89.0*(g.hold-0.27)/0.15,0x6affcf) }
+    let t = blade_angle(g)
+    limb(0.0,0.0,73.0*std.f64.cos(t),73.0*std.f64.sin(t),2.0,0x784533)
+    disc(0.0,0.0,17.0,0xffd255,1.0,5)
+    if g.stage < 5 && g.hold == 0.0 { blade_art(1.570796327,194.0,0x6affcf) }
+    Gl.translate(0.0,42.0,0.0)
+}
+
+priv fn range_art(g: Trial,p: Actor) needs { Gl } {
+    let (x,y) = range_target(g)
+    let r = target_radius(g)
+    limb(x,y,x,190.0,4.0,0x314d66)
+    limb(-308.0,190.0,308.0,190.0,4.0,0x314d66)
+    for i in 0..5 {
+        let size = r*(1.0-0.2*i.to_f64())
+        oval(x,y,size,size,if i%2 == 0 { 0xff515d } else { 0xfff2ce })
+    }
+    let ax = clamp(g.aim_x,-350.0,350.0)
+    let ay = g.aim_y
+    if g.hold > 0.18 && g.time < trial_limit(g) {
+        let shots: Vec<Shot> = []
+        let shooter = p.clone()
+        shooter.x = 0.0
+        shooter.y = 197.0
+        shooter.angle = std.f64.atan2(ay-shooter.y,ax)
+        volley(shooter,0,mut shots)
+        let d = std.f64.hypot(ax,ay-shooter.y)
+        for i in 0..shots.len() {
+            if shots[i].beam { shots[i].length = d }
+            else {
+                let travel = d*clamp((0.42-g.hold)*7.0,0.0,1.0)
+                shots[i].x += shots[i].vx*travel
+                shots[i].y += shots[i].vy*travel
+            }
+        }
+        effects(shots,p.world)
+    }
+    gun_icon(0.0,200.0,4.5,p,p.gear)
+    disc(ax,ay,18.0,0x7ffffd,1.0,6)
+    for side in [-1.0f64,1.0] {
+        limb(ax+side*7.0,ay,ax+side*24.0,ay,1.5,0x7ffffd)
+        limb(ax,ay+side*7.0,ax,ay+side*24.0,1.5,0x7ffffd)
+    }
+}
+
+priv fn deflector_art(g: Trial) needs { Gl } {
+    let a = std.f64.atan2(g.aim_y,g.aim_x)
+    disc(0.0,0.0,89.0,0x4083ac,0.65,6)
+    lit_arc(a,0.56,89.0,9.0,0x269be5)
+    lit_arc(a,0.56,96.0,2.5,0xd7fbff)
+    prize_coin(.Shield,0.0,0.0,68.0)
+    let angle = trial_pattern(g)*6.28
+    let r = 223.0-133.0*g.time/trial_limit(g)
+    for i in 0..6 {
+        let d = std.f64.min(223.0,r+10.0*(5.0-i.to_f64()))
+        disc(d*std.f64.cos(angle),d*std.f64.sin(angle),4.0+2.0*i.to_f64(),0xff6d42,0.15+0.17*i.to_f64(),5)
+    }
+}
+
+priv fn gravity_art(g: Trial) needs { Gl } {
+    let x = gate_at(g,g.time)
+    let side = gate_side(g)
+    Gl.begin(7)
+    for s in [-1.0f64,1.0] {
+        box(0.0,164.0*s,348.0,5.0,0x286486)
+        box(0.0,159.0*s,348.0,1.5,0x76daff)
+    }
+    box(x,79.0*side,pole_half(),79.0,0xca354e)
+    box(x,0.0,cap_half(),cap_height(),0x3dd595)
+    box(x,-3.0*side,cap_half()-ball_radius(),2.0,0xe5ffb3)
+    Gl.end()
+    for i in 0..4 {
+        let y = (25.0+33.0*i.to_f64())*side
+        limb(x-14.0,y,x+14.0,y-13.0*side,3.0,0x822442)
+    }
+    disc(ball_x(),g.height,ball_radius(),0x6cffbd,1.0,5)
+    disc(ball_x(),g.height,20.0,0x5effcd,0.7,6)
+}
+
+priv fn wire_art(g: Trial) needs { Gl } {
+    let outside = std.f64.abs(g.aim_y-wire_y(g,0.0)) > 45.0
+    let ink: u32 = if outside { 0xff647a } else { 0x66ffbe }
+    Gl.begin(8)
+    paint(0x553ca6c6)
+    for j in 0..181 {
+        let x = 4.0*j.to_f64()-360.0
+        let y = wire_y(g,x)
+        Gl.point(x,y-45.0)
+        Gl.point(x,y+45.0)
+    }
+    Gl.end()
+    for side in [-1.0f64,1.0] {
+        Gl.begin(8)
+        paint(0x53cbe7)
+        for j in 0..181 {
+            let x = 4.0*j.to_f64()-360.0
+            let y = wire_y(g,x)+45.0*side
+            Gl.point(x,y-2.0)
+            Gl.point(x,y+2.0)
+        }
+        Gl.end()
+    }
+    limb(0.0,-210.0,0.0,210.0,1.0,0x7087dfff)
+    disc(0.0,g.aim_y,13.0,ink,1.0,5)
+    disc(0.0,g.aim_y,19.0,ink,1.0,6)
+}

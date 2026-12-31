@@ -4,7 +4,7 @@ namespace meadow
 
 priv fn loot(world: u64,chance: f64,medical: f64) -> Supply {
     let tier = depth(world).to_f64()
-    if chance >= 0.9 && chance < 0.95 { return .Mystery }
+    if chance >= 0.9 { return .Mystery }
     if chance >= 0.36 && chance < 0.76 { return .Cash }
     if chance >= 0.18+0.025*tier { return .Empty }
     if medical < 0.25+0.01*tier { .Medical } else { .Shield }
