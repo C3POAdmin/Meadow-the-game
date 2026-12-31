@@ -136,7 +136,7 @@ priv fn health_display(group: [Actor],w: f64,h: f64,offset: f64) needs { Gl } {
     Gl.translate(0.0,planet_space,0.0)
     panel_heading(left,title,tint)
     Gl.translate(0.0,22.0,0.0)
-    panel(left,38.0,225.0,tint)
+    panel(left,38.0,231.0,tint)
     label("POINTS",hud_center(left,"POINTS"),57.0,2.0,0xffda6b)
     let score = "${p.points}"
     label(score,hud_value(left,score),57.0,2.0,0xffda6b)
@@ -144,15 +144,15 @@ priv fn health_display(group: [Actor],w: f64,h: f64,offset: f64) needs { Gl } {
     let cash = "${p.cash}"
     label(cash,hud_value(left,cash),82.0,2.0,supply_color(.Cash))
     let equipped = gun(p.gear).name
-    label(equipped,hud_center(left,equipped),107.0,2.0,0xc8d9eb)
-    gun_icon(left+44.0,136.0,2.0,p,p.gear)
-    status_row(left,159.0,"HEALTH",p.hp,supply_color(.Medical),p.health_pips)
-    status_row(left,211.0,"SHIELDS",p.shield,supply_color(.Shield),p.shield_pips)
-    Gl.translate(0.0,177.0,0.0)
+    label(equipped,hud_center(left,equipped),113.0,2.0,0xc8d9eb)
+    gun_icon(left+44.0,142.0,2.0,p,p.gear)
+    status_row(left,165.0,"HEALTH",p.hp,supply_color(.Medical),p.health_pips)
+    status_row(left,217.0,"SHIELDS",p.shield,supply_color(.Shield),p.shield_pips)
+    Gl.translate(0.0,183.0,0.0)
     let count = visible_targets(group)
     if count == 0 { return }
     let color = enemy_color(p.world)
-    let spacing = clamp((2.0*h-offset-planet_space-355.0)/count.to_f64(),3.0,25.0)
+    let spacing = clamp((2.0*h-offset-planet_space-361.0)/count.to_f64(),3.0,25.0)
     panel(left,94.0,44.0+spacing*count.to_f64(),color)
     let name = if p.world >= 5 { species(p.world,group[group.len()-1].kind == .Machine) } else { enemy_title(p.world) }
     label(name,hud_center(left,name),108.0,2.0,color)
