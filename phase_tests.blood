@@ -1,0 +1,15 @@
+namespace meadow
+
+test "waning counts only hostile residents and preserves unvisited worlds" {
+    assert moon_phase([]) == 0
+    let group: Vec<Actor> = [actor(.Soldier,0.0,0.0,0.0),actor(.Walker,0.0,0.0,0.0),actor(.Beast,0.0,0.0,0.0),actor(.Redcap,0.0,0.0,0.0)]
+    assert moon_phase(group) == 0
+    group[2].fallen = true
+    assert moon_phase(group) == 32
+    group[3].fallen = true
+    assert moon_phase(group) == 63
+    assert shadow_alpha(63,0.0,0.0) == 204
+    assert shadow_alpha(63,42.0,0.0) == 0
+    assert shadow_alpha(32,-20.0,0.0) == 0
+    assert shadow_alpha(32,20.0,0.0) == 204
+}

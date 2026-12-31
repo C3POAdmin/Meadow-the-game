@@ -103,7 +103,7 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>) -> bool
             if pause == .Paused {
                 if !was_paused && output.device != 0 { let _ = Wave.pause(output.device) }
                 was_paused = true
-                if map.active { star_chart(map,w,h,full) }
+                if map.active { star_chart(map,group,saved,w,h,full) }
                 else { draw(w,h,x,y,zoom,blocks,group,shots,time,birds,cached,full) }
                 dim_scene(w,h)
                 let _ = present(full,w,h,mx,my,pause)
@@ -173,7 +173,7 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>) -> bool
                 drag.moved = false
                 let elapsed = (last-departure).to_f64()/freq.to_f64()
                 if !arrived(mut map,elapsed) {
-                    star_chart(map,w,h,full)
+                    star_chart(map,group,saved,w,h,full)
                     let _ = present(full,w,h,mx,my,pause)
                     continue
                 }
@@ -184,7 +184,7 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>) -> bool
                 drag.moved = false
                 if selected != world {
                     if depart(mut map,selected) { departure = last }
-                    star_chart(map,w,h,full)
+                    star_chart(map,group,saved,w,h,full)
                     let _ = present(full,w,h,mx,my,pause)
                     continue
                 }

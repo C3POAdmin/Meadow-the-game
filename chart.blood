@@ -72,6 +72,7 @@ priv fn pixel_text(name: str,x: f64,y: f64,size: f64,pitch: f64,color: u32) need
 
 // Lit disc and luminous rim, plus an independent expanding pulse.
 priv fn orbit_textures() needs { Gl } {
+    phase_texture()
     for id in 5..7 {
         let pixels = Vec.filled<u8>(4194304,255)
         for j in 0..1024 {
@@ -120,7 +121,7 @@ priv fn planet_label(id: u64,x: f64,y: f64,size: f64,color: u32) needs { Gl } {
     pixel_text(armour,x,armour_y,text,6.0,0x79caff)
 }
 
-priv fn star_chart(map: Chart,w: f64,h: f64,full: bool) needs { Gl } {
+priv fn star_chart(map: Chart,group: [Actor],saved: [Vec<Actor>],w: f64,h: f64,full: bool) needs { Gl } {
     projection(w,h)
     Gl.disable(0x0de1)
     Gl.begin(7)
@@ -185,6 +186,8 @@ priv fn star_chart(map: Chart,w: f64,h: f64,full: bool) needs { Gl } {
             disc(x,y,36.0*z,hue(i),0.86,6)
         }
         disc(x,y,32.0*z,hue(i),if local { 1.0 } else { 0.65 },5)
+        let phase = if i == group[0].world { moon_phase(group) } else { moon_phase(saved[i]) }
+        planet_shadow(x,y,32.0*z,phase)
         if i == map.origin {
             disc(x,y,39.0*z,0xe7ffff,0.92,6)
         }
