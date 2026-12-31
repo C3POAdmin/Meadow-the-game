@@ -4,6 +4,8 @@ Use Blood for game code and project tooling. Read the installed Blood skill befo
 
 ## README and releases
 
+Keep the major version at zero until Chris explicitly requests v1. Increment the minor number for each release, so v0.9 becomes v0.10, then v0.11, and v0.99 becomes v0.100. Use matching 0.N.0 versions in package.blood and startup.blood and tag the release v0.N.
+
 Keep the README short and stable. Change it only when the game description or download information needs updating. Release notes list only new player-facing features. Keep coding instructions, development guidelines, regression discussions and project ethos out of both the README and release notes.
 
 ## Short iterations
