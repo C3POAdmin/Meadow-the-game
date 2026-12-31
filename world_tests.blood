@@ -38,7 +38,7 @@ test "world walls and fallen players restrict targeting" {
 
 test "world map drag zoom and landing" {
     let map = chart_at(0)
-    let drag = Drag { active: false,fire: false,moved: false,x: 0,y: 0 }
+    let drag = Drag { left: false,active: false,fire: false,moved: false,x: 0,y: 0 }
     assert navigate(mut map,drag,700.0,500.0,-240.0,0.0,1.0,0.1) == world_count()
     assert focus(map.nodes,map.x,map.y) == 1
     assert navigate(mut map,drag,700.0,500.0,0.0,0.0,1.22,0.1) == 1

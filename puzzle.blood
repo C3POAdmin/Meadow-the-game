@@ -1,0 +1,515 @@
+namespace meadow
+
+priv fn puzzles() -> Vec<Challenge> {
+    [.Laser,.Sort,.Grid,.Safe,.Escape,.Untangle,.Stroke,.Lights]
+}
+
+priv fn is_puzzle(game: Challenge) -> bool {
+    match game {
+        .Laser | .Sort | .Grid | .Safe | .Escape | .Untangle | .Stroke | .Lights => true,
+        _ => false
+    }
+}
+
+@derive(Copy) priv struct Link { priv a: u64,priv b: u64 }
+priv struct Puzzle {
+    priv cells: Vec<u64>
+    priv start: Vec<u64>
+    priv history: Vec<Vec<u64>>
+    priv links: Vec<Link>
+    priv code: Vec<u64>
+    priv selected: u64
+    priv held: bool
+    priv moving: bool
+    priv offset: f64
+    priv solved: bool
+    priv pause: f64
+}
+
+priv fn blank_puzzle() -> Puzzle {
+    Puzzle { cells: [],start: [],history: [],links: [],code: [],selected: 99,held: false,moving: false,offset: 0.0,solved: false,pause: 0.0 }
+}
+
+priv fn deal_puzzle(game: Challenge,mut rng: std.rand.Rng) -> Puzzle {
+    let q = blank_puzzle()
+    if game == .Grid || game == .Lights { circuit(mut q,game,mut rng) }
+    if game == .Laser { optics(mut q,mut rng) }
+    if game == .Sort { mix_tubes(mut q,mut rng) }
+    if game == .Escape { car_park(mut q,mut rng) }
+    if game == .Safe {
+        let digits: Vec<u64> = [0,1,2,3,4,5,6,7,8,9]
+        for i in 0..4 {
+            digits.swap(i,i+random_index(mut rng,10-i))
+            q.code.push(digits[i])
+        }
+    }
+    if game == .Stroke || game == .Untangle { network(mut q,game,mut rng) }
+    q.start = q.cells.clone()
+    q
+}
+
+// Clockwise ports, starting at the east edge.
+priv fn neighbour(i: u64,d: u64,n: u64) -> u64 {
+    if d == 0 && i%n+1 < n { return i+1 }
+    if d == 1 && i+n < n*n { return i+n }
+    if d == 2 && i%n > 0 { return i-1 }
+    if d == 3 && i >= n { return i-n }
+    99
+}
+
+priv fn toggle_lights(mut cells: Vec<u64>,i: u64) {
+    cells[i] = 1-cells[i]
+    for d in 0..4 {
+        let j = neighbour(i,d,5)
+        if j != 99 { cells[j] = 1-cells[j] }
+    }
+}
+
+priv fn turn_port(mask: u64) -> u64 { mask*2%16+mask/8 }
+
+priv fn powered(cells: [u64]) -> Vec<u64> {
+    let on = Vec.filled<u64>(25,0)
+    on[12] = 1
+    let queue: Vec<u64> = [12]
+    let head: u64 = 0
+    while head < queue.len() {
+        let i = queue[head]
+        head += 1
+        for d in 0..4 {
+            let j = neighbour(i,d,5)
+            if j == 99 || on[j] == 1 { continue }
+            if (cells[i] & (1 << d)) != 0 && (cells[j] & (1 << ((d+2)%4))) != 0 {
+                on[j] = 1
+                queue.push(j)
+            }
+        }
+    }
+    on
+}
+
+priv fn circuit(mut q: Puzzle,game: Challenge,mut rng: std.rand.Rng) {
+    q.cells = Vec.filled<u64>(25,0)
+    if game == .Lights {
+        let choices: Vec<u64> = []
+        for i in 0..25 { choices.push(i) }
+        for i in 0..7 {
+            choices.swap(i,i+random_index(mut rng,25-i))
+            toggle_lights(mut q.cells,choices[i])
+        }
+        return
+    }
+    // Every cell except the source connects to a neighbour closer to it.
+    for i in 0..25 {
+        if i == 12 { continue }
+        let horizontal = i/5 == 2 || (i%5 != 2 && rng.unit() < 0.5)
+        let d: u64 = if horizontal { if i%5 < 2 { 0 } else { 2 } } else if i < 12 { 1 } else { 3 }
+        let j = neighbour(i,d,5)
+        q.cells[i] += 1 << d
+        q.cells[j] += 1 << ((d+2)%4)
+    }
+    for i in 0..25 {
+        let turns = if i == 0 { 1 } else { random_index(mut rng,4) }
+        for k in 0..turns { q.cells[i] = turn_port(q.cells[i]) }
+    }
+}
+
+// Mirrors are 1 and 2, gems are 3. A ray stores both ports in every visited tile.
+priv fn trace_ray(cells: [u64],source: u64,target: u64) -> Vec<u64> {
+    let ray = Vec.filled<u64>(37,0)
+    let i = source
+    let d: u64 = 0
+    for step in 0..144 {
+        let entry: u64 = 1 << ((d+2)%4)
+        if (ray[i] & entry) != 0 { break }
+        if cells[i] == 1 { d = d ^ 1 }
+        if cells[i] == 2 { d = d ^ 3 }
+        ray[i] = ray[i] | entry | (1 << d)
+        let next = neighbour(i,d,6)
+        if next == 99 {
+            if i == target && d == 0 { ray[36] = 1 }
+            break
+        }
+        i = next
+    }
+    ray
+}
+
+priv fn optics(mut q: Puzzle,mut rng: std.rand.Rng) {
+    let a = 3+random_index(mut rng,2)
+    let b = random_index(mut rng,2)
+    let top = 6*random_index(mut rng,2)
+    let mid = 12+6*random_index(mut rng,2)
+    let base = 24+6*random_index(mut rng,2)
+    let end = 24+6*random_index(mut rng,2)
+    let flip = rng.unit() < 0.5
+    let rows = [top,base,mid,end]
+    if flip { for i in 0..4 { rows[i] = 30-rows[i] } }
+    let reverse = rng.unit() < 0.5
+    q.code = if reverse { [rows[3],rows[0]+5] } else { [rows[0],rows[3]+5] }
+    q.cells = Vec.filled<u64>(36,0)
+    let mirrors = [rows[0]+a,rows[1]+a,rows[1]+b,rows[2]+b,rows[2]+5,rows[3]+5]
+    for i in 0..6 {
+        let tile = mirrors[i]
+        if reverse { mirrors[i] = tile/6*6+5-tile%6 }
+        let slope: u64 = if i == 1 || i == 3 { 2 } else { 1 }
+        q.cells[mirrors[i]] = if flip != reverse { 3-slope } else { slope }
+    }
+    let path = trace_ray(q.cells,q.code[0],q.code[1])
+    let gems: Vec<u64> = []
+    for i in 0..36 { if path[i] != 0 && q.cells[i] == 0 { gems.push(i) } }
+    for i in 0..3 {
+        gems.swap(i,i+random_index(mut rng,gems.len()-i))
+        q.cells[gems[i]] = 3
+    }
+    for i in 0..36 {
+        if path[i] == 0 && rng.unit() < 0.38 { q.cells[i] = 1+random_index(mut rng,2) }
+    }
+    for i in 0..6 {
+        let m = mirrors[i]
+        if i%2 == 0 || rng.unit() < 0.5 { q.cells[m] = 3-q.cells[m] }
+    }
+}
+
+priv fn tube_height(cells: [u64],i: u64) -> u64 {
+    for k in 0..4 { if cells[i*4+k] == 0 { return k } }
+    4
+}
+
+priv fn pour(mut cells: Vec<u64>,a: u64,b: u64) -> bool {
+    let h = tube_height(cells,a)
+    let t = tube_height(cells,b)
+    if a == b || h == 0 || t == 4 { return false }
+    let color = cells[a*4+h-1]
+    if t > 0 && cells[b*4+t-1] != color { return false }
+    while h > 0 && t < 4 && cells[a*4+h-1] == color {
+        h -= 1
+        cells[b*4+t] = color
+        cells[a*4+h] = 0
+        t += 1
+    }
+    true
+}
+
+priv fn mix_tubes(mut q: Puzzle,mut rng: std.rand.Rng) {
+    q.cells = Vec.filled<u64>(28,0)
+    for i in 0..20 { q.cells[i] = i/4+1 }
+    // Reverse one legal pour at a time. Leave a matching colour or an empty tube.
+    for step in 0..20 {
+        let choices: Vec<u64> = []
+        for a in 0..7 {
+            let h = tube_height(q.cells,a)
+            if h == 0 { continue }
+            let color = q.cells[a*4+h-1]
+            for b in 0..7 {
+                let t = tube_height(q.cells,b)
+                if t == 4 || (t > 0 && q.cells[b*4+t-1] == color) { continue }
+                for k in 1..4 {
+                    if k >= h || k+t > 4 || q.cells[a*4+h-k-1] != color { break }
+                    choices.push(a*100+b*10+k)
+                }
+            }
+        }
+        if choices.is_empty() { break }
+        let choice = choices[random_index(mut rng,choices.len())]
+        let a = choice/100
+        let b = choice/10%10
+        let h = tube_height(q.cells,a)
+        let t = tube_height(q.cells,b)
+        for k in 0..(choice%10) {
+            q.cells[b*4+t+k] = q.cells[a*4+h-1-k]
+            q.cells[a*4+h-1-k] = 0
+        }
+    }
+}
+
+priv fn car_at(cells: [u64],cars: [Link],tile: u64) -> u64 {
+    for i in 0..cars.len() {
+        for j in 0..cars[i].b { if cells[i]+cars[i].a*j == tile { return i } }
+    }
+    99
+}
+
+priv fn slide_car(mut cells: Vec<u64>,cars: [Link],i: u64,forward: bool) -> bool {
+    let d: u64 = if cars[i].a == 1 { 0 } else { 1 }
+    let head = if forward { cells[i]+cars[i].a*(cars[i].b-1) } else { cells[i] }
+    let next = neighbour(head,if forward { d } else { d+2 },6)
+    if next == 99 || car_at(cells,cars,next) != 99 { return false }
+    cells[i] = neighbour(cells[i],if forward { d } else { d+2 },6)
+    true
+}
+
+priv fn car_park(mut q: Puzzle,mut rng: std.rand.Rng) {
+    // Clear the bottom two rows, drop the long truck, then lift the two vans.
+    let column = 2+random_index(mut rng,2)
+    q.cells = [12,column,10,11,26,32,0,18,23,column+1]
+    for i in 0..q.cells.len() {
+        let stride: u64 = if i == 1 || i == 2 || i == 3 || i == 8 { 6 } else { 1 }
+        q.links.push(Link { a: stride,b: if i == 1 || (i == 5 && rng.unit() < 0.65) { 3 } else { 2 } })
+    }
+    for step in 0..90 {
+        let i = 1+random_index(mut rng,q.cells.len()-1)
+        if i <= 3 { continue }
+        let _ = slide_car(mut q.cells,q.links,i,rng.unit() < 0.5)
+    }
+    if rng.unit() < 0.5 {
+        for i in 0..q.cells.len() {
+            let tail = q.cells[i]+q.links[i].a*(q.links[i].b-1)
+            q.cells[i] = 30-tail/6*6+q.cells[i]%6
+        }
+    }
+}
+
+priv fn node_pos(cells: [u64],i: u64) -> (f64,f64) {
+    (cells[i*2].to_f64()-400.0,cells[i*2+1].to_f64()-300.0)
+}
+
+priv fn side(cells: [u64],edge: Link,i: u64) -> f64 {
+    let (x,y) = node_pos(cells,edge.a)
+    let (u,v) = node_pos(cells,edge.b)
+    let (a,b) = node_pos(cells,i)
+    (u-x)*(b-y)-(v-y)*(a-x)
+}
+
+priv fn crossed(cells: [u64],links: [Link],edge: Link) -> bool {
+    for other in links {
+        if edge.a == other.a || edge.a == other.b || edge.b == other.a || edge.b == other.b { continue }
+        if side(cells,edge,other.a)*side(cells,edge,other.b) <= 0.0 &&
+            side(cells,other,edge.a)*side(cells,other,edge.b) <= 0.0 { return true }
+    }
+    false
+}
+
+priv fn network(mut q: Puzzle,game: Challenge,mut rng: std.rand.Rng) {
+    let order: Vec<u64> = [0,1,2,3,4,5,6,7]
+    if game == .Untangle {
+        for i in 1..8 { order.swap(i,random_index(mut rng,i+1)) }
+        for i in 0..8 { q.links.push(Link { a: i,b: 8 }) }
+    } else {
+        // Two triangles through the centre and a broken rim leave just two odd nodes.
+        let offset = random_index(mut rng,8)
+        for i in 0..2 {
+            let a = (offset+i*4)%8
+            let b = (a+2)%8
+            q.links.push(Link { a: a,b: 8 })
+            q.links.push(Link { a: b,b: 8 })
+            q.links.push(Link { a: a,b: b })
+        }
+    }
+    let gap = random_index(mut rng,8)
+    for i in 0..8 {
+        let angle = order[i].to_f64()*0.785398163
+        q.cells.push((400.0+270.0*std.f64.cos(angle)).to_u64())
+        q.cells.push((300.0+224.0*std.f64.sin(angle)).to_u64())
+        if game == .Untangle || i != gap { q.links.push(Link { a: i,b: (i+1)%8 }) }
+    }
+    q.cells.push(400)
+    q.cells.push(300)
+    if game == .Untangle && puzzle_won(game,q) {
+        q.cells.swap(0,2)
+        q.cells.swap(1,3)
+    }
+    if game == .Stroke {
+        for edge in q.links { q.cells.push(0) }
+        q.cells.push(99)
+    }
+}
+
+priv fn safe_clue(cells: [u64],code: [u64],row: u64) -> (u64,u64) {
+    let exact: u64 = 0
+    let near: u64 = 0
+    for i in 0..4 {
+        for j in 0..4 {
+            if cells[row*4+i] == code[j] {
+                if i == j { exact += 1 } else { near += 1 }
+            }
+        }
+    }
+    (exact,near)
+}
+
+priv fn puzzle_won(game: Challenge,q: Puzzle) -> bool {
+    if game == .Laser {
+        let ray = trace_ray(q.cells,q.code[0],q.code[1])
+        for i in 0..36 { if q.cells[i] == 3 && ray[i] == 0 { return false } }
+        return ray[36] == 1
+    }
+    if game == .Grid {
+        for n in powered(q.cells) { if n == 0 { return false } }
+    } else if game == .Lights {
+        for n in q.cells { if n != 0 { return false } }
+    } else if game == .Escape { return q.cells[0]%6 == 4 }
+    else if game == .Safe {
+        let n = q.cells.len()
+        if n == 0 || n%4 != 0 { return false }
+        let (exact,_) = safe_clue(q.cells,q.code,n/4-1)
+        return exact == 4
+    } else if game == .Sort {
+        for i in 0..28 { if q.cells[i] != q.cells[i/4*4] { return false } }
+    } else if game == .Untangle {
+        for edge in q.links { if crossed(q.cells,q.links,edge) { return false } }
+    } else if game == .Stroke {
+        for i in 0..q.links.len() { if q.cells[18+i] == 0 { return false } }
+    }
+    true
+}
+
+priv fn tile_pos(i: u64,n: u64) -> (f64,f64) {
+    let size = 504.0/n.to_f64()
+    ((i%n).to_f64()*size+size*0.5-252.0,(i/n).to_f64()*size+size*0.5-252.0)
+}
+
+priv fn tile_hit(x: f64,y: f64,n: u64) -> u64 {
+    if std.f64.abs(x) >= 252.0 || std.f64.abs(y) >= 252.0 { return 99 }
+    let size = 504.0/n.to_f64()
+    ((y+252.0)/size).to_u64()*n+((x+252.0)/size).to_u64()
+}
+
+priv fn puzzle_button(i: u64) -> f64 { (i.to_f64()-1.0)*234.0 }
+priv fn tube_x(i: u64) -> f64 { (i.to_f64()-3.0)*96.0 }
+priv fn key_x(i: u64) -> f64 { (i.to_f64()-4.5)*68.0 }
+
+priv fn pen_move(mut q: Puzzle,node: u64) -> bool {
+    let last = 18+q.links.len()
+    let from = q.cells[last]
+    if from == 99 {
+        q.cells[last] = node
+        return true
+    }
+    for i in 0..q.links.len() {
+        let edge = q.links[i]
+        if q.cells[18+i] != 0 { continue }
+        if (edge.a == from && edge.b == node) || (edge.b == from && edge.a == node) {
+            q.cells[18+i] = 1
+            q.cells[last] = node
+            return true
+        }
+    }
+    false
+}
+
+priv fn puzzle_move(mut q: Puzzle,game: Challenge,x: f64,y: f64,pressed: bool) -> bool {
+    if game == .Safe {
+        if std.f64.abs(y-211.0) > 36.0 { return false }
+        for i in 0..10 {
+            if std.f64.abs(x-key_x(i)) > 31.0 { continue }
+            let n = q.cells.len()
+            for j in (n/4*4)..n { if q.cells[j] == i { return false } }
+            q.cells.push(i)
+            return true
+        }
+    } else if game == .Sort {
+        if std.f64.abs(y) > 212.0 { return false }
+        for i in 0..7 {
+            if std.f64.abs(x-tube_x(i)) > 42.0 { continue }
+            let a = q.selected
+            if a == i { q.selected = 99 }
+            else if a != 99 && pour(mut q.cells,a,i) {
+                q.selected = 99
+                return true
+            } else if tube_height(q.cells,i) > 0 { q.selected = i }
+        }
+    } else if game == .Untangle || game == .Stroke {
+        if game == .Stroke || pressed {
+            for i in 0..9 {
+                let (u,v) = node_pos(q.cells,i)
+                if std.f64.hypot(u-x,v-y) > 31.0 { continue }
+                if game == .Stroke { return pen_move(mut q,i) }
+                q.selected = i
+                return false
+            }
+        }
+        if game == .Untangle && q.selected != 99 {
+            let i = q.selected
+            let a = clamp(x,-329.0,329.0)
+            let b = clamp(y,-235.0,235.0)
+            for j in 0..9 {
+                let (u,v) = node_pos(q.cells,j)
+                if i != j && std.f64.hypot(u-a,v-b) < 54.0 { return false }
+            }
+            let (u,v) = node_pos(q.cells,i)
+            if std.f64.hypot(u-a,v-b) < 2.0 { return false }
+            q.cells[2*i] = (a+400.0).to_u64()
+            q.cells[2*i+1] = (b+300.0).to_u64()
+            return true
+        }
+    } else if game == .Escape {
+        let tile = tile_hit(x,y,6)
+        if pressed && tile != 99 {
+            let car = car_at(q.cells,q.links,tile)
+            if car != 99 {
+                q.selected = car
+                let (u,v) = tile_pos(q.cells[car],6)
+                q.offset = if q.links[car].a == 1 { x-u } else { y-v }
+                return false
+            }
+        }
+        let i = q.selected
+        if i == 99 { return false }
+        let (u,v) = tile_pos(q.cells[i],6)
+        let horizontal = q.links[i].a == 1
+        let delta = if horizontal { x-u } else { y-v }
+        let shift = if pressed { if delta > 0.0 { delta-84.0*(q.links[i].b-1).to_f64() } else { delta } } else { delta-q.offset }
+        if pressed { q.selected = 99 }
+        let moved = false
+        for k in 0..6 {
+            if std.f64.abs(shift) < 42.0+k.to_f64()*84.0 { break }
+            if !slide_car(mut q.cells,q.links,i,shift > 0.0) { break }
+            moved = true
+        }
+        return moved
+    } else {
+        let i = tile_hit(x,y,if game == .Laser { 6 } else { 5 })
+        if i == 99 { return false }
+        if game == .Laser {
+            if q.cells[i] != 1 && q.cells[i] != 2 { return false }
+            q.cells[i] = 3-q.cells[i]
+        } else if game == .Lights { toggle_lights(mut q.cells,i) }
+        else { q.cells[i] = turn_port(q.cells[i]) }
+        return true
+    }
+    false
+}
+
+priv fn puzzle_input(mut q: Puzzle,game: Challenge,pressed: bool,x: f64,y: f64) -> bool {
+    if pressed { q.moving = false }
+    if !pressed && !q.held {
+        if q.moving { q.selected = 99 }
+        q.moving = false
+        return false
+    }
+    if !pressed && game != .Stroke && game != .Untangle && game != .Escape { return false }
+    if !pressed && game == .Stroke && q.cells[18+q.links.len()] == 99 { return false }
+    if pressed && std.f64.abs(y-354.0) <= 31.0 {
+        q.selected = 99
+        if std.f64.abs(x) <= 104.0 {
+            q.cells = q.start.clone()
+            q.history.clear()
+        } else if std.f64.abs(x+234.0) <= 104.0 && !q.history.is_empty() {
+            let last = q.history.len()-1
+            let .Some(old) = q.history.try_remove(last) else { return false }
+            q.cells = move old
+        }
+        return false
+    }
+    let old: Vec<u64> = []
+    if !q.moving { old = q.cells.clone() }
+    if !puzzle_move(mut q,game,x,y,pressed) { return false }
+    if !q.moving { q.history.push(move old) }
+    if game == .Untangle || game == .Escape { q.moving = true }
+    q.solved = puzzle_won(game,q)
+    true
+}
+
+priv fn tick_puzzle(mut spin: Spin,dt: f64,pressed: bool,x: f64,y: f64,mut p: Actor) {
+    if spin.puzzle.solved {
+        spin.puzzle.pause += dt
+        if spin.puzzle.pause >= 0.65 {
+            spin.phase = .Reveal
+            spin.whoosh = true
+        }
+    } else if pressed && std.f64.abs(y-354.0) <= 31.0 && std.f64.abs(x-234.0) <= 104.0 {
+        p.pending_spin = false
+    } else if puzzle_input(mut spin.puzzle,spin.skill.kind,pressed,x,y) {
+        if spin.skill.kind != .Untangle || spin.puzzle.solved { spin.clicks = 1 }
+    }
+}

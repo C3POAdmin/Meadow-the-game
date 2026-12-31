@@ -6,7 +6,7 @@ priv fn reel_games(category: Reel) -> Vec<Challenge> {
     match category {
         .Chance => chances(),
         .Skill => skills(),
-        .Puzzle => [],
+        .Puzzle => puzzles(),
         _ => []
     }
 }
@@ -32,6 +32,7 @@ priv fn choose_bonus(mut spin: Spin,category: Reel,mut bag: GameBag,mut rng: std
     let games = reel_games(category)
     if games.is_empty() { return }
     let game = if category == .Skill { draw_from(mut bag.skill,mut rng,move games) }
+        else if category == .Puzzle { draw_from(mut bag.puzzle,mut rng,move games) }
         else { draw_from(mut bag.chance,mut rng,move games) }
     spin = bonus_for(game,mut rng,p)
 }
@@ -115,8 +116,7 @@ priv fn bake_reels() needs { Gl } {
 
 // Empty pools are fresh cycles. Only the thumbnail RGB is modulated.
 priv fn frame_brightness(bag: GameBag,category: Reel,game: Challenge) -> u8 {
-    if category == .Puzzle { return 255 }
-    let remaining = if category == .Skill { bag.skill.pool } else { bag.chance.pool }
+    let remaining = if category == .Skill { bag.skill.pool } else if category == .Puzzle { bag.puzzle.pool } else { bag.chance.pool }
     if remaining.is_empty() { return 255 }
     for available in remaining { if available == game { return 255 } }
     153

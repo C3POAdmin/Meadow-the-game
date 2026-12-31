@@ -37,14 +37,16 @@ test "arcade mystery chance is ten percent on every world" {
     }
 }
 
-test "arcade choices use the matching reel and only skill consumes a draw" {
+test "arcade choices use the matching reel and each category has its own pool" {
     let rng = std.rand.seeded(75)
     let bag = game_bag()
     let p = actor(.Soldier,0.0,0.0,0.0)
     p.pending_spin = true
     let bonus = chooser()
     choose_bonus(mut bonus,.Puzzle,mut bag,mut rng,mut p)
-    assert bonus.phase == .Choosing && p.pending_spin
+    assert bonus.phase == .Turning && is_puzzle(bonus.skill.kind) && p.pending_spin
+    assert bag.puzzle.pool.len() == 7 && bag.chance.pool.is_empty()
+    bonus = chooser()
     choose_bonus(mut bonus,.Chance,mut bag,mut rng,mut p)
     assert bonus.phase == .Ready && is_chance(bonus.skill.kind) && bag.skill.pool.is_empty()
     bonus = chooser()

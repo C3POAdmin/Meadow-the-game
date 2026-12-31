@@ -36,7 +36,7 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>,mut bag:
     let last: i64 = 0
     Win.frequency(mut freq)
     Win.counter(mut last)
-    let drag = Drag { active: false, fire: false, moved: false, x: 0, y: 0 }
+    let drag = Drag { left: false,active: false, fire: false, moved: false, x: 0, y: 0 }
     let x: f64 = 0.0
     let y: f64 = 0.0
     let zoom: f64 = 1.0
@@ -144,7 +144,7 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>,mut bag:
             bonus_input(mut spin,mut group[0],mut audio,mut drag,mut bag,mut rng,dt,w,h,mx,my)
             if !group[0].pending_spin {
                 if spin.phase == .Choosing { return_mystery(mut group) }
-                else { audio.tink_pos = 0 }
+                else if spin.phase == .Claim { audio.tink_pos = 0 }
                 pause = .Playing
                 waiting_for_motion = true
                 landing_x = mx
@@ -331,7 +331,7 @@ priv fn update_follow(mut drag: Drag,wheel: f64) {
 }
 
 test "zoom keeps following a stationary cursor without starting movement" {
-    let drag = Drag { active: false, fire: false, moved: true, x: 0, y: 0 }
+    let drag = Drag { left: false,active: false, fire: false, moved: true, x: 0, y: 0 }
     for wheel in [1.22f64,1.0,0.82,1.0] {
         update_follow(mut drag,wheel)
         assert drag.moved

@@ -1,6 +1,6 @@
 namespace meadow
 
-priv fn game_version() -> str { "0.8.0" }
+priv fn game_version() -> str { "0.9.0" }
 
 // Stable numeric tags, with missing minor or patch components treated as zero.
 priv fn version_code(tag: str) -> u64 {
@@ -183,7 +183,7 @@ priv fn startup(window: u64,mut full: bool) needs { Win, Gl, Wave, Web, std.task
     let last: i64 = 0
     Win.frequency(mut freq)
     Win.counter(mut last)
-    let drag = Drag { active: false, fire: false, moved: false, x: 0, y: 0 }
+    let drag = Drag { left: false,active: false, fire: false, moved: false, x: 0, y: 0 }
     let w: f64 = 700.0
     let h: f64 = 500.0
     let dt: f64 = 0.0

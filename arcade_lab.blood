@@ -3,35 +3,36 @@ namespace meadow
 priv fn lab_games() -> Vec<Challenge> {
     let games = chances()
     for game in skills() { games.push(game) }
+    for game in puzzles() { games.push(game) }
     games
 }
 
 priv fn lab_half(i: u64) -> (f64,f64) {
-    if i < 16 { (183.0,22.0) } else { (127.0,31.0) }
+    if i < 24 { (128.0,22.0) } else { (127.0,31.0) }
 }
 priv fn lab_center(i: u64) -> (f64,f64) {
-    if i < 16 { return (if i < 8 { -200.0 } else { 200.0 },-250.0+(i%8).to_f64()*51.0) }
-    let x = ((i-16)%3).to_f64()*270.0-270.0
-    (x,if i < 19 { 209.0 } else { 295.0 })
+    if i < 24 { return ((i/8).to_f64()*270.0-270.0,-250.0+(i%8).to_f64()*51.0) }
+    let x = ((i-24)%3).to_f64()*270.0-270.0
+    (x,if i < 27 { 209.0 } else { 295.0 })
 }
 
 priv fn lab_hit(x: f64,y: f64) -> u64 {
-    for i in 0..22 {
+    for i in 0..30 {
         let (cx,cy) = lab_center(i)
         let (rx,ry) = lab_half(i)
         if std.f64.abs(x-cx) <= rx && std.f64.abs(y-cy) <= ry { return i }
     }
-    22
+    30
 }
 
 priv fn lab_action(i: u64,games: [Challenge],mut p: Actor,mut bag: GameBag,mut rng: std.rand.Rng,mut spin: Spin) {
-    if i < 16 || i == 19 {
+    if i < 24 || i == 27 {
         p.pending_spin = true
-        spin = if i == 19 { chooser() } else { bonus_for(games[i],mut rng,p) }
-    } else if i == 16 { p.hp = if p.hp == 100 { 50 } else { 100 } }
-    else if i == 17 { p.shield = if p.shield == 100 { 25 } else { 100 } }
-    else if i == 18 { p.gear = (p.gear+1)%7 }
-    else if i == 20 {
+        spin = if i == 27 { chooser() } else { bonus_for(games[i],mut rng,p) }
+    } else if i == 24 { p.hp = if p.hp == 100 { 50 } else { 100 } }
+    else if i == 25 { p.shield = if p.shield == 100 { 25 } else { 100 } }
+    else if i == 26 { p.gear = (p.gear+1)%7 }
+    else if i == 28 {
         p.hp = 50
         p.shield = 25
         p.cash = 0
@@ -42,30 +43,31 @@ priv fn lab_action(i: u64,games: [Challenge],mut p: Actor,mut bag: GameBag,mut r
 
 priv fn lab_picker(games: [Challenge],p: Actor,hover: u64) needs { Gl } {
     label("MEADOW",0.0,-395.0,8.0,0xabffde)
-    label("CHANCE",-200.0,-309.0,3.0,0xffd471)
-    label("SKILL",200.0,-309.0,3.0,0x9aeaff)
+    label("CHANCE",-270.0,-309.0,3.0,0xffd471)
+    label("SKILL",0.0,-309.0,3.0,0x9aeaff)
+    label("PUZZLE",270.0,-309.0,3.0,0xcfa6ff)
     label("CLICK TO CHANGE",0.0,147.0,2.2,0x93b5d1)
-    for i in 0..22 {
+    for i in 0..30 {
         let (x,y) = lab_center(i)
         let title = ""
         let color: u32 = 0x9aeaff
-        if i < 16 {
+        if i < 24 {
             let (name,_) = trial_text(games[i])
             title = name
-            if i < 8 { color = supply_color(.Cash) }
-        } else if i == 16 {
+            if i < 8 { color = supply_color(.Cash) } else if i >= 16 { color = 0xcfa6ff }
+        } else if i == 24 {
             title = "HEALTH ${p.hp}%"
             color = supply_color(.Medical)
-        } else if i == 17 {
+        } else if i == 25 {
             title = "SHIELDS ${p.shield}%"
             color = supply_color(.Shield)
-        } else if i == 18 {
+        } else if i == 26 {
             title = gun(p.gear).name
             color = supply_color(.Cash)
-        } else if i == 19 {
+        } else if i == 27 {
             title = "TOKEN MENU"
             color = supply_color(.Mystery)
-        } else if i == 20 { title = "RESET" }
+        } else if i == 28 { title = "RESET" }
         else { title = "EXIT" }
         let (rx,ry) = lab_half(i)
         Gl.begin(7)
@@ -93,7 +95,7 @@ priv fn run_lab(window: u64,mut full: bool) needs { Win, Gl, Wave } {
     Win.frequency(mut freq)
     Win.counter(mut last)
     let pause: PauseMode = .Hidden
-    let drag = Drag { active: false,fire: false,moved: false,x: 0,y: 0 }
+    let drag = Drag { left: false,active: false,fire: false,moved: false,x: 0,y: 0 }
     let w = 700.0
     let h = 500.0
     let dt = 0.0
@@ -112,10 +114,10 @@ priv fn run_lab(window: u64,mut full: bool) needs { Win, Gl, Wave } {
         }
         if p.pending_spin {
             bonus_input(mut spin,mut p,mut audio,mut drag,mut bag,mut rng,dt,w,h,mx,my)
-            if !p.pending_spin { audio.tink_pos = 0 }
+            if !p.pending_spin && spin.phase == .Claim { audio.tink_pos = 0 }
         } else if drag.fire {
             let i = lab_hit((drag.x.to_f64()-w)/scale,(drag.y.to_f64()-h)/scale)
-            if i == 21 { break }
+            if i == 29 { break }
             lab_action(i,games,mut p,mut bag,mut rng,mut spin)
             drag.fire = false
         }
@@ -144,14 +146,14 @@ test "lab picker opens all games with isolated equipment and reward settings" {
     let games = lab_games()
     let rng = std.rand.seeded(4)
     let spin = empty_spin()
-    for i in 0..22 {
+    for i in 0..30 {
         let (x,y) = lab_center(i)
         assert lab_hit(x,y) == i
         lab_action(i,games,mut p,mut bag,mut rng,mut spin)
-        if i < 16 { assert p.pending_spin && spin.skill.kind == games[i] }
-        if i == 18 { assert p.hp == 50 && p.shield == 100 && p.gear == 1 }
-        if i == 20 { assert p.hp == 50 && p.shield == 25 && p.gear == 0 }
+        if i < 24 { assert p.pending_spin && spin.skill.kind == games[i] }
+        if i == 26 { assert p.hp == 50 && p.shield == 100 && p.gear == 1 }
+        if i == 28 { assert p.hp == 50 && p.shield == 25 && p.gear == 0 }
         p.pending_spin = false
     }
-    assert lab_hit(0.0,100.0) == 22
+    assert lab_hit(0.0,140.0) == 30
 }

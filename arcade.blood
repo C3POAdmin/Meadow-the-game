@@ -1,11 +1,11 @@
 namespace meadow
 
-@derive(Copy,Eq) priv enum Challenge { Spin, Strike, Lock, Range, Stack, Shield, Knife, Gravity, Wire, Slots, Chests, Dice, Scratch, Plinko, Cards, Lottery }
-priv struct GameBag { priv skill: GamePool,priv chance: GamePool }
+@derive(Copy,Eq) priv enum Challenge { Spin, Strike, Lock, Range, Stack, Shield, Knife, Gravity, Wire, Slots, Chests, Dice, Scratch, Plinko, Cards, Lottery, Laser, Sort, Grid, Safe, Escape, Untangle, Stroke, Lights }
+priv struct GameBag { priv skill: GamePool,priv puzzle: GamePool,priv chance: GamePool }
 priv struct GamePool { priv pool: Vec<Challenge>,priv last: Challenge,priv started: bool }
 
 priv fn game_pool() -> GamePool { GamePool { pool: [],last: .Spin,started: false } }
-priv fn game_bag() -> GameBag { GameBag { skill: game_pool(),chance: game_pool() } }
+priv fn game_bag() -> GameBag { GameBag { skill: game_pool(),puzzle: game_pool(),chance: game_pool() } }
 
 priv fn chances() -> Vec<Challenge> {
     [.Spin,.Slots,.Chests,.Dice,.Scratch,.Plinko,.Cards,.Lottery]

@@ -1,6 +1,6 @@
 namespace meadow
 
-@derive(Copy) priv struct Drag { priv active: bool, priv fire: bool, priv moved: bool, priv x: i32, priv y: i32 }
+@derive(Copy) priv struct Drag { priv left: bool,priv active: bool, priv fire: bool, priv moved: bool, priv x: i32, priv y: i32 }
 
 priv extern service Win {
     fn memory_dc(dc: u64) -> u64 = "CreateCompatibleDC"
@@ -151,15 +151,18 @@ priv fn poll(hwnd: u64,shown: i64,mut pause: PauseMode,mut full: bool, mut drag:
                     }
                     continue
                 }
+                drag.left = true
                 drag.fire = true
                 
                 drag.x = x
                 drag.y = y
+            } else if event == 0x202 || event == 0x8 || event == 0x1f {
+                drag.left = false
             } else if event == 0x204 {
                 if pause == .Paused { continue }
                 if y < 0 { continue }
                 Win.capture(hwnd)
-                drag = Drag { active: true, fire: false, moved: false, x: x, y: y }
+                drag = Drag { left: false,active: true, fire: false, moved: false, x: x, y: y }
             } else if event == 0x205 {
                 drag.active = false
                 Win.release()
@@ -169,6 +172,7 @@ priv fn poll(hwnd: u64,shown: i64,mut pause: PauseMode,mut full: bool, mut drag:
                 drag.x = x
                 drag.y = y
             } else if event == 0x200 {
+                if (msg[4] & 1) == 0 { drag.left = false }
                 drag.moved = true
             } else if event == 0x20a {
                 wheel *= std.f64.pow(1.22, (msg[4] >> 16).to_f64() / 120.0)

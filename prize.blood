@@ -4,6 +4,7 @@ namespace meadow
 @derive(Copy) priv struct Prize { priv kind: Supply, priv amount: u64 }
 priv struct Spin {
     priv skill: Trial
+    priv puzzle: Puzzle
     priv chance: ChanceRound
     priv earned: Prize
     priv items: Vec<Prize>
@@ -16,7 +17,7 @@ priv struct Spin {
 }
 
 priv fn empty_spin() -> Spin {
-    Spin { chance: empty_chance(),skill: trial(.Spin,0),earned: Prize { kind: .Empty,amount: 0 },items: [],phase: .Ready,elapsed: 0.0,steps: 0.0,clicks: 0,kick: 0.0,whoosh: false }
+    Spin { puzzle: blank_puzzle(),chance: empty_chance(),skill: trial(.Spin,0),earned: Prize { kind: .Empty,amount: 0 },items: [],phase: .Ready,elapsed: 0.0,steps: 0.0,clicks: 0,kick: 0.0,whoosh: false }
 }
 
 priv fn prize_options(p: Actor) -> Vec<Supply> {
@@ -36,6 +37,11 @@ priv fn bonus_for(game: Challenge,mut rng: std.rand.Rng,p: Actor) -> Spin {
     if game == .Spin { return new_spin(mut rng,p) }
     let bonus = empty_spin()
     bonus.skill = trial(game,(rng.unit()*1000000.0).to_u32())
+    if is_puzzle(game) {
+        bonus.puzzle = deal_puzzle(game,mut rng)
+        bonus.phase = .Turning
+        bonus.earned = draw_prize(prize_options(p),lucky_tier(mut rng),mut rng)
+    }
     if is_chance(game) { deal_chance(mut bonus,mut rng,p) }
     bonus
 }
@@ -84,6 +90,10 @@ priv fn tick_bonus(mut spin: Spin,dt: f64,pressed: bool,x: f64,y: f64,mut p: Act
         return
     }
     if spin.phase == .Turning && spin.skill.kind != .Spin {
+        if is_puzzle(spin.skill.kind) {
+            tick_puzzle(mut spin,dt,pressed,x,y,mut p)
+            return
+        }
         if is_chance(spin.skill.kind) {
             tick_chance(mut spin,dt,pressed,x,y)
             return
@@ -130,6 +140,7 @@ priv fn bonus_input(mut spin: Spin,mut p: Actor,mut audio: Mixer,mut drag: Drag,
     drag.moved = false
     let before = trial_score(spin.skill)
     let deciding = spin.chance.winner == 99
+    spin.puzzle.held = drag.left
     tick_bonus(mut spin,dt,pressed,px/scale,py/scale,mut p)
     if trial_score(spin.skill) > before || (deciding && spin.chance.winner != 99) { audio.tink_pos = 0 }
     if spin.skill.shot {
