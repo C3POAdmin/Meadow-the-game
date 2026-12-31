@@ -47,15 +47,41 @@ priv fn gun(i: u64) -> Gun {
     }
 }
 
+// Six shelves per column. Protection starts at level one with no bonus pips.
+priv fn protection(pips: u64) -> u64 { 2*pips }
+
+priv fn equipped_slot(p: Actor,column: u64) -> u64 {
+    if column == 0 { p.gear } else if column == 1 { 7+p.health_pips } else { 13+p.shield_pips }
+}
+
+priv fn price(p: Actor,i: u64) -> u64 {
+    if i <= 6 { return gun(i).cost }
+    let costs = [15u64,45,95,180,320,550]
+    let tier = if i == equipped_slot(p,(i-1)/6) { 0u64 } else { (i-1)%6 }
+    costs[tier]+if i > 12 { 5 } else { 0 }
+}
+
 priv fn available(p: Actor,i: u64) -> bool {
-    i > p.gear && i <= 6 && p.cash >= gun(i).cost
+    if i == 0 || i > 18 || p.fallen { return false }
+    let column = (i-1)/6
+    let current = equipped_slot(p,column)
+    if i < current || p.cash < price(p,i) { return false }
+    i > current || (column == 1 && p.hp < 100) || (column == 2 && p.shield < 100)
 }
 
 priv fn buy(mut p: Actor,i: u64) -> bool {
     if !available(p,i) { return false }
-    p.cash -= gun(i).cost
-    p.gear = i
-    p.remaining = 0
-    p.cooldown = 0.0
+    p.cash -= price(p,i)
+    if i <= 6 {
+        p.gear = i
+        p.remaining = 0
+        p.cooldown = 0.0
+    } else if i <= 12 {
+        p.health_pips = i-7
+        p.hp = 100
+    } else {
+        p.shield_pips = i-13
+        p.shield = 100
+    }
     true
 }

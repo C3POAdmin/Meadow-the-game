@@ -54,7 +54,6 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>) -> bool
     let shopping = false
     let on_porch = false
     let spent: f64 = 0.0
-    let demo_time: f64 = 0.0
     let cached = bake_castle(blocks,0)
     let rng = std.rand.seeded(last.to_u64())
     let group = populate(blocks,mut rng)
@@ -140,12 +139,11 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>) -> bool
         }
         if shopping {
             started += frame_ticks
-            demo_time += dt
             spent = std.f64.max(0.0,spent-dt)
-            let scale = results_scale(w,h)
+            let scale = shop_scale(w,h)
             if drag.fire {
                 let choice = shop_hit((drag.x.to_f64()-w)/scale,(drag.y.to_f64()-h)/scale)
-                if choice == 7 {
+                if choice == 19 {
                     shopping = false
                     pause = .Playing
                     waiting_for_motion = true
@@ -156,7 +154,7 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>) -> bool
             drag.fire = false
             drag.moved = false
             draw(w,h,x,y,zoom,blocks,group,shots,time,birds,cached,full)
-            shop_menu(group[0],w,h,mx/scale,my/scale,spent,demo_time)
+            shop_menu(group[0],w,h,mx/scale,my/scale,spent)
             let _ = present(full,w,h,mx,my,pause)
             continue
         }

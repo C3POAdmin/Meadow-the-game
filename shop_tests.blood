@@ -76,16 +76,40 @@ test "shop equipment and money travel with the rifleman" {
     }
 }
 
-test "shop firing samples show the equipped patterns without changing the player" {
-    let p = actor(.Soldier,120.0,70.0,1.0)
-    for i in 1..=6 {
-        let sample = firing_sample(i,p.world,0.56)
-        assert sample.len() == if i == 3 { 3 } else if i == 4 { 5 } else if i == 5 { 6 } else { 1 }
-        assert sample[0].beam == (i == 6)
-        assert sample[0].blue == (i > 1)
-        if i == 6 { assert sample[0].length > 0.0 }
-        if i == 5 { assert sample[0].x > sample[1].x }
-        if i == 3 || i == 4 { assert sample[1].y < 0.0 && sample[2].y > 0.0 }
-    }
-    assert p.gear == 0 && p.cash == 0
+test "shop protection allows skipping levels and refills without downgrades" {
+    let p = actor(.Soldier,0.0,0.0,0.0)
+    p.hp = 42
+    assert !buy(mut p,7)
+    p.cash = 2000
+    assert buy(mut p,7) && p.hp == 100 && p.health_pips == 0
+    assert !buy(mut p,7)
+    assert buy(mut p,12) && p.health_pips == 5
+    assert buy(mut p,14) && p.shield_pips == 1 && p.shield == 100
+    assert !buy(mut p,11) && !buy(mut p,13) && !buy(mut p,19)
+    p.shield = 50
+    let cash = p.cash
+    assert buy(mut p,14) && p.shield == 100 && p.cash+price(p,13) == cash
+    assert p.gear == 0 && p.health_pips == 5
+}
+
+test "shop small resistance bonuses accumulate across hits" {
+    let p = actor(.Soldier,0.0,0.0,0.0)
+    p.health_pips = 1
+    for _ in 0..5 { damage(mut p) }
+    assert p.hp == 51
+    p.health_pips = 0
+    p.shield_pips = 5
+    damage(mut p)
+    assert p.hp == 41
+    p.shield = 100
+    for _ in 0..3 { damage(mut p) }
+    assert p.hp == 30
+}
+
+test "shop columns match their click targets" {
+    assert shop_hit(-400.0,shelf(1)) == 1
+    assert shop_hit(0.0,shelf(1)) == 7
+    assert shop_hit(400.0,shelf(6)) == 18
+    assert shop_hit(0.0,360.0) == 19
+    assert shop_hit(200.0,shelf(2)) == 0
 }

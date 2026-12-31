@@ -24,6 +24,11 @@ priv fn apply_hit(mut p: Actor,power: u64,covered: bool) {
         // At full charge the shield deflects up to 60 percent of a hit.
         loss = (hit_strength(p.world)*(500-3*p.shield)+250)/500
         if covered { loss = (loss*2+1)/3 }
+        // Carry hundredths so a two percent upgrade matters even on small hits.
+        let pips = p.health_pips+if p.shield > 0 { p.shield_pips } else { 0 }
+        p.saved_fraction += loss*protection(pips)
+        loss -= p.saved_fraction/100
+        p.saved_fraction = p.saved_fraction%100
         p.shield -= std.num.min(p.shield,4+tier)
     }
     p.hp -= std.num.min(p.hp,loss)
@@ -80,11 +85,12 @@ priv fn hud_value(left: f64,text: str) -> f64 {
     left+198.0-(text.len().to_f64()*7.0-3.0)
 }
 
-priv fn status_row(left: f64,y: f64,name: str,value: u64,tint: u32) needs { Gl } {
+priv fn status_row(left: f64,y: f64,name: str,value: u64,tint: u32,pips: u64) needs { Gl } {
     label(name,hud_center(left,name),y,2.0,tint)
     let percent = "${value}%"
     label(percent,hud_value(left,percent),y,2.0,tint)
-    meter(value.to_f64()/100.0,left+16.0,y+29.0,182.0,13.0,tint)
+    pip_strip(left+36.0,y+29.0,8.0,pips,tint)
+    meter(value.to_f64()/100.0,left+64.0,y+29.0,134.0,13.0,tint)
 }
 priv fn panel(left: f64,top: f64,height: f64,color: u32) needs { Gl } {
     Gl.begin(7)
@@ -130,7 +136,7 @@ priv fn health_display(group: [Actor],w: f64,h: f64,offset: f64) needs { Gl } {
     Gl.translate(0.0,planet_space,0.0)
     panel_heading(left,title,tint)
     Gl.translate(0.0,22.0,0.0)
-    panel(left,38.0,198.0,tint)
+    panel(left,38.0,225.0,tint)
     label("POINTS",hud_center(left,"POINTS"),57.0,2.0,0xffda6b)
     let score = "${p.points}"
     label(score,hud_value(left,score),57.0,2.0,0xffda6b)
@@ -139,13 +145,14 @@ priv fn health_display(group: [Actor],w: f64,h: f64,offset: f64) needs { Gl } {
     label(cash,hud_value(left,cash),82.0,2.0,supply_color(.Cash))
     let equipped = gun(p.gear).name
     label(equipped,hud_center(left,equipped),107.0,2.0,0xc8d9eb)
-    status_row(left,132.0,"HEALTH",p.hp,supply_color(.Medical))
-    status_row(left,184.0,"SHIELDS",p.shield,supply_color(.Shield))
-    Gl.translate(0.0,150.0,0.0)
+    gun_icon(left+44.0,136.0,2.0,p,p.gear)
+    status_row(left,159.0,"HEALTH",p.hp,supply_color(.Medical),p.health_pips)
+    status_row(left,211.0,"SHIELDS",p.shield,supply_color(.Shield),p.shield_pips)
+    Gl.translate(0.0,177.0,0.0)
     let count = visible_targets(group)
     if count == 0 { return }
     let color = enemy_color(p.world)
-    let spacing = clamp((2.0*h-offset-planet_space-328.0)/count.to_f64(),3.0,25.0)
+    let spacing = clamp((2.0*h-offset-planet_space-355.0)/count.to_f64(),3.0,25.0)
     panel(left,94.0,44.0+spacing*count.to_f64(),color)
     let name = if p.world >= 5 { species(p.world,group[group.len()-1].kind == .Machine) } else { enemy_title(p.world) }
     label(name,hud_center(left,name),108.0,2.0,color)
