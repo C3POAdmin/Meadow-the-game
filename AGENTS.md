@@ -19,14 +19,13 @@ Follow Blood's prescribed short iteration guidelines.
 
 Do not launch Meadow automatically. Only run the game when Chris explicitly asks. Use automated tests and inspect the built files for other tasks.
 
-Use `blood build --dev` for local builds. Keep the icon out of package.blood so Blood can reuse test verdicts. If meadow.exe is in use, leave it running and build with `-o MeadowDev.exe`.
+Use `blood build --dev -o MeadowDev.exe` for routine local work. Always specify the output so development builds leave meadow.exe untouched. Keep the icon out of package.blood so Blood can reuse test verdicts.
 
 For releases only, run these commands from the project root in PowerShell with the Windows Blood toolchain.
 
-    New-Item -ItemType Directory -Force dist | Out-Null
-    cmd.exe /d /c 'set "LINK=assets\Meadow.res" && blood build --release -o dist\meadow.exe'
+    cmd.exe /d /c 'set "LINK=assets\Meadow.res" && blood build --release -o meadow.exe'
 
-Package dist\meadow.exe. The child shell scopes LINK to this build even on failure. Verify the castle icon before publishing. If the artwork changes, regenerate Meadow.res from Meadow.rc and Meadow.ico in assets using the Windows SDK resource compiler.
+Package meadow.exe. The child shell scopes LINK to this build even on failure. Verify the castle icon before publishing. If the artwork changes, regenerate Meadow.res from Meadow.rc and Meadow.ico in assets using the Windows SDK resource compiler.
 
 ## Keep changes maintainable
 

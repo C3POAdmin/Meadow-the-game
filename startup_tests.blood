@@ -56,3 +56,12 @@ test "update only installs after a verified download" {
     assert start_hit(155.0,176.0,.Ready) == .Close
     assert start_hit(155.0,176.0,.Failed) == .Bypass
 }
+
+test "splash castle has transparent corners and a visible center" {
+    provide { Win } {
+        let pixels = Vec.filled<u8>(256*256*4,0)
+        assert castle_pixels(mut pixels)
+        assert pixels[3] == 0
+        assert pixels[(128*256+128)*4+3] > 240
+    }
+}

@@ -158,6 +158,14 @@ priv fn launch_session(window: u64,mut full: bool) needs { Win, Gl, Wave } {
 }
 
 priv fn startup(window: u64,mut full: bool) needs { Win, Gl, Wave, Web, std.tasks.Tasks } {
+    let pixels = Vec.filled<u8>(256*256*4,0)
+    let castle = castle_pixels(mut pixels)
+    if castle {
+        Gl.bind(0x0de1,32)
+        Gl.param(0x0de1,0x2801,0x2601)
+        Gl.param(0x0de1,0x2800,0x2601)
+        Gl.upload(0x0de1,0,0x1908,256,256,0,0x1908,0x1401,pixels)
+    }
     let pause: PauseMode = .Hidden
     let attempt: u64 = 1
     let action: StartAction = .Wait
@@ -198,7 +206,7 @@ priv fn startup(window: u64,mut full: bool) needs { Win, Gl, Wave, Web, std.task
                     drag.fire = false
                     if action == .Bypass { break }
                 }
-                splash(w,h,time,progress.load(.Acquire),attempt,tag,active,mx,my)
+                splash(w,h,time,castle,progress.load(.Acquire),attempt,tag,active,mx,my)
                 let _ = present(full,w,h,mx,my,.Hidden)
             }
             // Finish the current bounded WinHTTP call and close every handle before play.
@@ -227,7 +235,7 @@ priv fn startup(window: u64,mut full: bool) needs { Win, Gl, Wave, Web, std.task
             if action != .Wait { break }
             time += dt
             elapsed += dt
-            splash(w,h,time,100,attempt,tag,state,mx,my)
+            splash(w,h,time,castle,100,attempt,tag,state,mx,my)
             let _ = present(full,w,h,mx,my,.Hidden)
             if state == .Current && elapsed >= 4.0 { break }
         }
@@ -246,7 +254,7 @@ priv fn start_button(x: f64,text: str,accent: u32,hot: bool) needs { Gl } {
     label(text,x,170.0,2.0,accent)
 }
 
-priv fn splash(w: f64,h: f64,time: f64,progress: u64,attempt: u64,tag: str,state: ReleaseState,mx: f64,my: f64) needs { Gl } {
+priv fn splash(w: f64,h: f64,time: f64,castle: bool,progress: u64,attempt: u64,tag: str,state: ReleaseState,mx: f64,my: f64) needs { Gl } {
     projection(w,h)
     Gl.disable(0x0de1)
     Gl.enable(0x0be2)
@@ -264,9 +272,23 @@ priv fn splash(w: f64,h: f64,time: f64,progress: u64,attempt: u64,tag: str,state
     Gl.end()
     Gl.translate(w,h,0.0)
     let pulse = time*0.55-(time*0.55).to_u64().to_f64()
-    disc(0.0,-178.0,55.0,hue(0),1.0,5)
-    disc(0.0,-178.0,63.0,hue(0),0.9,6)
-    disc(0.0,-178.0,66.0+pulse*35.0,hue(0),0.7*(1.0-pulse),6)
+    let r = clamp((h-110.0)*0.5,32.0,126.0)
+    let y = -104.0-r
+    disc(0.0,y,r+18.0*pulse,hue(0),0.7*(1.0-pulse),6)
+    if castle {
+        Gl.enable(0x0de1)
+        Gl.bind(0x0de1,32)
+        // Windows returns premultiplied color, bottom row first.
+        Gl.blend(1,0x0303)
+        Gl.color(255,255,255,255)
+        Gl.begin(7)
+        patch(-r,y-r,2.0*r,2.0*r,0.0,0.0,1.0,1.0)
+        Gl.end()
+        Gl.blend(0x0302,0x0303)
+        Gl.disable(0x0de1)
+    } else {
+        disc(0.0,y,r,hue(0),1.0,5)
+    }
     label("MEADOW",0.0,-77.0,10.0,0xe7fff6)
     label("V${game_version()}",0.0,17.0,2.0,0x91adc6)
     let failed = state == .Failed || state == .InstallFailed
@@ -299,4 +321,43 @@ priv fn splash(w: f64,h: f64,time: f64,progress: u64,attempt: u64,tag: str,state
         label(text,-155.0,170.0,2.0,0x91adc6)
     }
     start_button(155.0,startup_label(state),0x55edb1,hover == .Bypass || hover == .Close)
+}
+
+// Releases carry the artwork in the EXE. Local builds read the same ICO from disk.
+priv fn castle_pixels(mut pixels: [u8]) -> bool needs { Win } {
+    let icon = Win.load_image(Win.instance(0),101,1,256,256,0)
+    if icon == 0 {
+        let path = Vec.filled<u16>(32768,0)
+        let n = Win.module_path(0,mut path,32768).to_u64()
+        let asset = wide_ascii("assets\\Meadow.ico")
+        if n > 0 && n < path.len() {
+            let start = n
+            while start > 0 && path[start-1] != 92 { start -= 1 }
+            if start+asset.len() <= path.len() {
+                for i in 0..asset.len() { path[start+i] = asset[i] }
+                icon = Win.icon_file(0,path,1,256,256,16)
+            }
+        }
+    }
+    if icon == 0 { icon = Win.icon_file(0,wide_ascii("assets\\Meadow.ico"),1,256,256,16) }
+    if icon == 0 { return false }
+    // Win64 ICONINFO ends with the mask and color bitmap handles.
+    let fields = Vec.filled<u64>(4,0)
+    let ok = Win.icon_info(icon,mut fields)
+    let _ = Win.destroy_icon(icon)
+    if ok == 0 { return false }
+    let dc = Win.memory_dc(0)
+    let info: Vec<u32> = [40,256,256,0x200001,0,0,0,0,0,0]
+    let rows = Win.dib(dc,fields[3],0,256,mut pixels,mut info,0)
+    let _ = Win.delete_dc(dc)
+    let _ = Win.delete_object(fields[2])
+    let _ = Win.delete_object(fields[3])
+    if rows != 256 { return false }
+    // Convert Windows BGRA to the same RGBA layout as the other game textures.
+    for i in 0..65536 {
+        let blue = pixels[4*i]
+        pixels[4*i] = pixels[4*i+2]
+        pixels[4*i+2] = blue
+    }
+    true
 }
