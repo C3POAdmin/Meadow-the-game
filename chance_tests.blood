@@ -70,7 +70,7 @@ test "chance every game can finish and claim its displayed prize exactly once" {
     }
 }
 
-test "chance cards need two distinct flips and foil has one triple" {
+test "chance cards need two distinct flips" {
     let rng = std.rand.seeded(8)
     let p = actor(.Soldier,0.0,0.0,0.0)
     p.shield = 100
@@ -79,18 +79,36 @@ test "chance cards need two distinct flips and foil has one triple" {
         turn_card(mut cards.chance,cards.items,0)
         turn_card(mut cards.chance,cards.items,0)
         assert cards.chance.winner == 99
-        let ticket = bonus_for(.Scratch,mut rng,p)
-        let count: u64 = 0
-        for item in ticket.items {
-            let matches: u64 = 0
-            for other in ticket.items { if same_prize(item,other) { matches += 1 } }
-            if matches == 3 { count += 1 }
-            else { assert matches == 1 }
-        }
-        assert count == 3
     }
 }
 
+test "chance scratch uncovers one prize by location even with most foil intact" {
+    let rng = std.rand.seeded(47)
+    let p = actor(.Soldier,0.0,0.0,0.0)
+    p.pending_spin = true
+    for _ in 0..40 {
+        let ticket = bonus_for(.Scratch,mut rng,p)
+        assert ticket.items.len() == 1
+        tick_bonus(mut ticket,0.01,true,0.0,354.0,mut p)
+        let (x,y) = scratch_center(ticket.chance.pick)
+        for j in 0..8 {
+            for i in 0..12 {
+                let u = i.to_f64()*60.0-330.0
+                let v = j.to_f64()*60.0-210.0
+                if std.f64.hypot(u-x,v-y) > 85.0 { scratch_foil(mut ticket.chance,u,v) }
+            }
+        }
+        assert ticket.chance.rubbed > 3240 && ticket.chance.winner == 99
+        tick_bonus(mut ticket,0.01,false,x,y,mut p)
+        assert ticket.chance.winner == 0
+        tick_bonus(mut ticket,0.25,false,x,y,mut p)
+        assert ticket.phase == .Reveal && same_prize(ticket.items[0],ticket.earned)
+        let fresh = bonus_for(.Scratch,mut rng,p)
+        let (cx,cy) = scratch_center(fresh.chance.pick)
+        scratch_foil(mut fresh.chance,cx,cy)
+        assert fresh.chance.winner == 0 && fresh.chance.rubbed < 200
+    }
+}
 test "chance dice and slots rank matches and plinko moves one peg at a time" {
     assert win_tier([1,2,3],true) == 0
     assert win_tier([1,2,2],true) == 1

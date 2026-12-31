@@ -30,18 +30,18 @@ priv fn chance_panel(spin: Spin,mx: f64,my: f64) needs { Gl } {
     label(hint,0.0,-316.0,2.48,0xb4d7f8)
     if kind == .Dice || kind == .Slots { roll_art(spin) }
     if kind == .Chests { chest_art(spin,hot) }
-    if kind == .Scratch || kind == .Cards { card_art(spin,hot) }
+    if kind == .Cards { card_art(spin,hot) }
+    if kind == .Scratch && spin.phase != .Reveal { scratch_art(spin) }
     if kind == .Plinko { plinko_art(spin) }
     if kind == .Lottery { lottery_art(spin) }
-    if decided {
+    if decided && kind != .Scratch {
         let prize = spin.items[spin.chance.winner]
         let text = prize_label(prize)
         prize_coin(prize.kind,-65.0,350.0,42.0)
         label(text,35.0,337.0,4.0,supply_color(prize.kind))
     } else if spin.phase == .Turning {
-        if kind == .Scratch {
-            let percent = spin.chance.rubbed*100/3240
-            label("$percent%",0.0,340.0,3.0,0xffd062)
+        if kind == .Scratch && !decided {
+            label("MOVE THE MOUSE TO SCRATCH",0.0,340.0,2.7,0xffd062)
         } else if kind == .Chests || kind == .Cards {
             label(if kind == .Chests { "PICK A CHEST" } else { "PICK A CARD" },0.0,340.0,3.0,0xffd062)
         }
@@ -161,21 +161,25 @@ priv fn draw_card(item: Prize,tint: u32,flip: f64) needs { Gl } {
 }
 
 priv fn card_art(spin: Spin,hot: u64) needs { Gl } {
-    let scratch = spin.skill.kind == .Scratch
     let winner = spin.chance.winner
     for i in 0..9 {
         let (x,y) = chance_center(spin.skill.kind,i)
         let match_found = winner < 9 && same_prize(spin.items[winner],spin.items[i])
-        let flip = if scratch { 1.0 } else { spin.chance.turned[i] }
+        let flip = spin.chance.turned[i]
         let width = std.f64.max(0.02,std.f64.abs(1.0-2.0*flip))
         Gl.translate(x,y,0.0)
         Gl.scale(width,1.0,1.0)
-        let tint = if match_found { 0xffdf79 } else if i == hot && !scratch { 0xd8fbff } else { 0x536ca5 }
+        let tint = if match_found { 0xffdf79 } else if i == hot { 0xd8fbff } else { 0x536ca5 }
         draw_card(spin.items[i],tint,flip)
         Gl.scale(1.0/width,1.0,1.0)
         Gl.translate(-x,-y,0.0)
     }
-    if !scratch || winner < 9 { return }
+}
+
+priv fn scratch_art(spin: Spin) needs { Gl } {
+    let (x,y) = scratch_center(spin.chance.pick)
+    prize_coin(spin.items[0].kind,x,y,64.0)
+    if spin.chance.winner == 0 { return }
     Gl.begin(7)
     for j in 0..60 {
         let i: u64 = 0
@@ -297,8 +301,11 @@ priv fn chance_result(spin: Spin,grow: f64) needs { Gl } {
         }
         Gl.scale(1.0/size,1.0/size,1.0)
         Gl.translate(-x,-y,0.0)
+    } else if kind == .Scratch {
+        let (x,y) = scratch_center(spin.chance.pick)
+        prize_coin(spin.earned.kind,x*fade,y*fade-145.0*grow,64.0+146.0*grow)
     } else {
-        let card = kind == .Cards || kind == .Scratch
+        let card = kind == .Cards
         let dice = kind == .Dice
         let (cx,cy) = chance_center(kind,index)
         let face = if card { 0 } else { result_face(spin.chance.faces,dice) }
