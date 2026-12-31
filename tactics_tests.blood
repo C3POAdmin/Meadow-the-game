@@ -1,0 +1,67 @@
+namespace meadow
+
+test "attack keeps a firing distance while advancing and backing away" {
+    for start in [45.0f64,240.0] {
+        let group: Vec<Actor> = [actor(.Soldier,0.0,0.0,0.0),actor(.Redcap,start,0.0,0.0)]
+        let rng = std.rand.seeded(13)
+        let shots: Vec<Shot> = []
+        for _ in 0..50 {
+            move_group(mut group,[],mut rng,0.1,0.0,false,0.0,0.0,false,mut shots)
+        }
+        assert std.f64.abs(group[1].x-120.0) < 0.1
+        assert shots.len() > 0 && shots[0].vx < 0.0
+    }
+}
+
+test "attack rear shooter holds fire and moves sideways until clear" {
+    let group: Vec<Actor> = [actor(.Soldier,0.0,0.0,0.0),actor(.Redcap,120.0,0.0,0.0),actor(.Redcap,210.0,0.0,0.0)]
+    let rng = std.rand.seeded(26)
+    let shots: Vec<Shot> = []
+    move_group(mut group,[],mut rng,0.1,0.0,false,0.0,0.0,false,mut shots)
+    assert shots.len() == 1 && shots[0].owner == 1
+    assert std.f64.abs(group[2].y) > 1.0
+    for _ in 0..30 {
+        move_group(mut group,[],mut rng,0.1,0.0,false,0.0,0.0,false,mut shots)
+    }
+    assert shots.len() >= 2 && shots[1].owner == 2
+    assert std.f64.hypot(group[2].x-group[1].x,group[2].y-group[1].y) > 50.0
+}
+
+test "attack ignores fallen monsters and monsters behind the target" {
+    let group: Vec<Actor> = [actor(.Soldier,0.0,0.0,0.0),actor(.Redcap,120.0,0.0,0.0),actor(.Machine,60.0,0.0,0.0),actor(.Beast,-80.0,0.0,0.0)]
+    group[2].fallen = true
+    let rng = std.rand.seeded(11)
+    let shots: Vec<Shot> = []
+    move_group(mut group,[],mut rng,0.1,0.0,false,0.0,0.0,false,mut shots)
+    assert shots[0].owner == 1
+}
+
+test "attack packed redcaps spread into separate firing lanes" {
+    let group: Vec<Actor> = [actor(.Soldier,0.0,0.0,0.0)]
+    for i in 0..6 { group.push(actor(.Redcap,135.0+28.0*i.to_f64(),0.0,0.0)) }
+    let rng = std.rand.seeded(2)
+    let shots: Vec<Shot> = []
+    for _ in 0..120 {
+        move_group(mut group,[],mut rng,0.05,0.0,false,0.0,0.0,false,mut shots)
+    }
+    let clear: u64 = 0
+    for i in 1..group.len() {
+        let p = group[i]
+        assert std.f64.hypot(p.x,p.y) >= 119.99
+        if clear_shot(group,i) { clear += 1 }
+        assert clear_path(group,i,p,0.0,0.0)
+    }
+    assert clear >= 5
+}
+
+test "attack a crossing monster interrupts a beam but not a projectile already fired" {
+    let group: Vec<Actor> = [actor(.Soldier,200.0,0.0,0.0),actor(.Machine,0.0,0.0,0.0),actor(.Redcap,90.0,0.0,0.0)]
+    group[1].world = 20
+    let shots: Vec<Shot> = []
+    volley(group[1],1,mut shots)
+    assert shots[0].beam
+    assert advance(shots,[],mut group,0.1).is_empty()
+    group[1].world = 0
+    let _ = advance([launch(group[1],1,0.0)],[],mut group,0.5)
+    assert group[2].hp == monster_hp(0)-1
+}

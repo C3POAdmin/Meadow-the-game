@@ -1,0 +1,52 @@
+namespace meadow
+
+// Only test the present firing line. Shots already in flight can still hit allies.
+priv fn clear_shot(group: [Actor],id: u64) -> bool {
+    let p = group[id]
+    let dx = group[0].x-p.x
+    let dy = group[0].y-p.y
+    let margin = if p.kind == .Redcap { 0.0 } else { 4.0 }
+    for j in 1..group.len() {
+        let q = group[j]
+        if j == id || q.fallen || !enemy(q.kind) { continue }
+        if contact(p.x-q.x,p.y-q.y,dx,dy,q.height*0.5+margin) <= 1.0 { return false }
+    }
+    true
+}
+
+// Steer across the line of aim without turning the weapon. A blocked shooter
+// yields to the front rank. Only neighbours within a body width plus a gap repel.
+priv fn attack_step(group: [Actor],id: u64,travel: f64,clear: bool) -> (f64,f64) {
+    let p = group[id]
+    let x = group[0].x-p.x
+    let y = group[0].y-p.y
+    let distance = std.f64.hypot(x,y)
+    if distance == 0.0 { return (0.0,0.0) }
+    let u = x/distance
+    let v = y/distance
+    let side = 0.0
+    for j in 1..group.len() {
+        let q = group[j]
+        if j == id || q.fallen || !enemy(q.kind) { continue }
+        let dx = q.x-p.x
+        let dy = q.y-p.y
+        let gap = (p.height+q.height)*0.5+48.0
+        let across = dy*u-dx*v
+        let ahead = dx*u+dy*v
+        if ahead < 0.0 && std.f64.abs(across) < 0.5 { continue }
+        let push = 1.0-(dx*dx+dy*dy)/(gap*gap)
+        if push <= 0.0 { continue }
+        let sign = if std.f64.abs(across) < 0.5 {
+            if id%2 == 0 { 1.0 } else { -1.0 }
+        } else if across > 0.0 { -1.0 } else { 1.0 }
+        side += sign*push
+    }
+    if !clear {
+        if std.f64.abs(side) < 0.001 { side = if id%2 == 0 { 1.0 } else { -1.0 } }
+        else { side = if side > 0.0 { 1.0 } else { -1.0 } }
+    }
+    let lateral = clamp(side,-1.0,1.0)*travel
+    let budget = std.f64.sqrt(std.f64.max(0.0,travel*travel-lateral*lateral))
+    let forward = clamp(distance-120.0,-budget,budget)
+    (u*forward-v*lateral,v*forward+u*lateral)
+}

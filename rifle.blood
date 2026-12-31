@@ -54,7 +54,7 @@ priv fn advance(shots: [Shot], blocks: [Block], mut group: Vec<Actor>, dt: f64) 
         let radius: f64 = if b.blue { 4.0 } else { 0.0 }
         if b.beam {
             let source = group[b.owner]
-            if source.fallen || (source.kind != .Soldier && !sees(source,group[0],blocks)) { continue }
+            if source.fallen || (source.kind != .Soldier && (!sees(source,group[0],blocks) || !clear_shot(group,b.owner))) { continue }
             b.x = source.x
             b.y = source.y
             b.charge -= dt
