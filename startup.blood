@@ -138,13 +138,25 @@ priv fn startup_label(state: ReleaseState) -> str {
     if state == .Ready { "CLOSE AND INSTALL" } else if state == .Checking || state == .Downloading { "BYPASS" } else { "CONTINUE" }
 }
 
+// Match the chooser thumbnails while reserving space for the castle and updater.
+priv fn splash_reel_scale(w: f64,h: f64) -> f64 {
+    let height = 368.0*reel_zoom(reel_growth(w,h))
+    std.f64.min(reel_scale(w,h),2.0*h/(height+507.0))
+}
+
 priv fn splash_scale(w: f64,h: f64) -> f64 {
-    std.f64.min(1.0,std.f64.min(w/520.0,h/522.0))
+    let reels = splash_reel_scale(w,h)*reel_zoom(reel_growth(w,h))
+    std.f64.min(1.0,std.f64.min(w/520.0,(2.0*h-368.0*reels)/676.0))
+}
+
+priv fn splash_origin(w: f64,h: f64) -> f64 {
+    let reels = splash_reel_scale(w,h)*reel_zoom(reel_growth(w,h))
+    66.0-184.0*reels/splash_scale(w,h)
 }
 
 priv fn splash_hit(x: f64,y: f64,w: f64,h: f64,state: ReleaseState) -> StartAction {
     let scale = splash_scale(w,h)
-    start_hit(x/scale,y/scale+130.0,state)
+    start_hit(x/scale,y/scale-splash_origin(w,h),state)
 }
 
 priv fn start_hit(x: f64,y: f64,state: ReleaseState) -> StartAction {
@@ -283,7 +295,7 @@ priv fn splash(w: f64,h: f64,time: f64,castle: bool,progress: u64,attempt: u64,t
     Gl.translate(w,h,0.0)
     let scale = splash_scale(w,h)
     Gl.scale(scale,scale,1.0)
-    Gl.translate(0.0,-130.0,0.0)
+    Gl.translate(0.0,splash_origin(w,h),0.0)
     let pulse = time*0.55-(time*0.55).to_u64().to_f64()
     let r = 126.0
     let y = -104.0-r
@@ -334,8 +346,9 @@ priv fn splash(w: f64,h: f64,time: f64,castle: bool,progress: u64,attempt: u64,t
         label(text,-155.0,170.0,2.0,0x91adc6)
     }
     start_button(155.0,startup_label(state),0x55edb1,hover == .Bypass || hover == .Close)
-    Gl.translate(0.0,318.0,0.0)
-    filmstrips(game_bag())
+    let ratio = splash_reel_scale(w,h)/scale
+    Gl.scale(ratio,ratio,1.0)
+    filmstrips(game_bag(),260.0/ratio,reel_growth(w,h))
 }
 
 // Releases carry the artwork in the EXE. Local builds read the same ICO from disk.

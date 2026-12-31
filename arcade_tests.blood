@@ -264,8 +264,16 @@ test "arcade scaled menu and splash use the same input coordinates as their artw
     for h in [300.0f64,384.0,500.0,720.0] {
         let w = h*1.33
         let s = splash_scale(w,h)
-        assert splash_hit(155.0*s,46.0*s,w,h,.Checking) == .Bypass
-        assert splash_hit(-155.0*s,46.0*s,w,h,.Newer) == .Download
+        let y = splash_origin(w,h)
+        let zoom = reel_zoom(reel_growth(w,h))
+        assert (y-356.0)*s > -h
+        let reels = splash_reel_scale(w,h)
+        assert (y+260.0)*s+368.0*zoom*reels < h
+        assert 497.0*zoom*reels < w
+        assert splash_reel_scale(960.0,540.0) == reel_scale(960.0,540.0)
+        if h == 720.0 { assert zoom == 1.5 && s == 1.0 }
+        assert splash_hit(155.0*s,(176.0+y)*s,w,h,.Checking) == .Bypass
+        assert splash_hit(-155.0*s,(176.0+y)*s,w,h,.Newer) == .Download
         assert splash_hit(155.0*s,188.0*s,w,h,.Checking) == .Wait
         let size = reel_scale(w,h)
         let growth = reel_growth(w,h)

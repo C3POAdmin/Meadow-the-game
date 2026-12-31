@@ -47,6 +47,9 @@ priv fn reel_growth(w: f64,h: f64) -> f64 {
     clamp(std.f64.min((w/scale-535.0)/259.0,(h/scale-338.0)/64.4),0.0,1.0)
 }
 
+priv fn reel_zoom(growth: f64) -> f64 { 1.0+0.5*growth }
+priv fn reel_height(growth: f64) -> f64 { 1.0+0.2*growth }
+
 priv fn reel_button_y(growth: f64) -> f64 { -176.0-74.0*growth }
 
 priv fn reel_button_x(i: u64) -> f64 { (i.to_f64()-1.5)*246.0 }
@@ -122,7 +125,11 @@ priv fn frame_brightness(bag: GameBag,category: Reel,game: Challenge) -> u8 {
     153
 }
 
-priv fn filmstrips(bag: GameBag) needs { Gl } {
+// Anchor the stack by its top edge and keep the game previews square.
+priv fn filmstrips(bag: GameBag,top: f64,growth: f64) needs { Gl } {
+    let zoom = reel_zoom(growth)
+    Gl.translate(0.0,top+58.0*zoom,0.0)
+    Gl.scale(zoom,zoom,1.0)
     let texture: u32 = 64
     for row in 0..3 {
         let category = reel_category(row)
@@ -171,13 +178,13 @@ priv fn filmstrips(bag: GameBag) needs { Gl } {
 priv fn reel_menu(bag: GameBag,w: f64,h: f64,mx: f64,my: f64) needs { Gl } {
     let scale = reel_scale(w,h)
     let growth = reel_growth(w,h)
-    let zoom = 1.0+0.5*growth
+    let zoom = reel_zoom(growth)
     let button_y = reel_button_y(growth)
     dim_scene(w,h)
     Gl.translate(w,h,0.0)
     Gl.scale(scale,scale,1.0)
     Gl.begin(7)
-    box(0.0,0.0,518.0*zoom,322.0+64.4*growth,0xf5091325)
+    box(0.0,0.0,518.0*zoom,322.0*reel_height(growth),0xf5091325)
     Gl.end()
     label("CHOOSE A GAME",0.0,-288.0-64.4*growth,5.0,0xf4f8ff)
     let hover = reel_hit(mx,my,w,h)
@@ -194,7 +201,5 @@ priv fn reel_menu(bag: GameBag,w: f64,h: f64,mx: f64,my: f64) needs { Gl } {
         Gl.end()
         label(title,x,button_y-9.0,3.0,if hot { 0x091329 } else { tint })
     }
-    Gl.translate(0.0,-18.0-87.0*growth,0.0)
-    Gl.scale(zoom,zoom,1.0)
-    filmstrips(bag)
+    filmstrips(bag,-76.0-116.0*growth,growth)
 }
