@@ -15,6 +15,19 @@ Follow Blood's prescribed short iteration guidelines.
 3. Edit and run blood test -k 'name' path/to/file_tests.blood. Keep the store warm. Blood tracks edits and checks code reached by selected tests. Iterate on failures immediately. Broaden tests as shared behavior changes.
 4. Finish each task with the relevant tests, blood check and blood lint. For binaries run blood build and exercise the changed behavior, including main and visible game interactions where applicable. Fix failures and repeat affected checks. Report what worked and what remains unverified.
 
+## Local builds and release packaging
+
+Do not launch Meadow automatically. Only run the game when Chris explicitly asks. Use automated tests and inspect the built files for other tasks.
+
+Use `blood build --dev` for local builds. Keep the icon out of package.blood so Blood can reuse test verdicts. If meadow.exe is in use, leave it running and build with `-o MeadowDev.exe`.
+
+For releases only, run these commands from the project root in PowerShell with the Windows Blood toolchain.
+
+    New-Item -ItemType Directory -Force dist | Out-Null
+    cmd.exe /d /c 'set "LINK=assets\Meadow.res" && blood build --release -o dist\meadow.exe'
+
+Package dist\meadow.exe. The child shell scopes LINK to this build even on failure. Verify the castle icon before publishing. If the artwork changes, regenerate Meadow.res from Meadow.rc and Meadow.ico in assets using the Windows SDK resource compiler.
+
 ## Keep changes maintainable
 
 - Give each rule one owner. Extend that implementation and update callers, tests and docs together.

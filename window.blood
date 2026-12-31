@@ -22,6 +22,8 @@ priv extern service Win {
     fn write_file(handle: i64,@ptr data: [u64],size: u32,mut done: u32,overlap: u64) -> i32 = "WriteFile"
     fn close_file(handle: i64) -> i32 = "CloseHandle"
     fn replace_file(@ptr from: [u16],@ptr to: [u16],flags: u32) -> i32 = "MoveFileExW"
+    fn instance(name: u64) -> u64 = "GetModuleHandleW"
+    fn load_image(module: u64,id: u64,kind: u32,w: i32,h: i32,flags: u32) -> i64 = "LoadImageW"
     fn module(name: std.ffi.CStr) -> u64 = "GetModuleHandleA"
     fn address(module: u64, name: std.ffi.CStr) -> u64 = "GetProcAddress"
     fn set_proc(hwnd: u64, index: i32, proc: u64) -> u64 = "SetWindowLongPtrA"
@@ -57,6 +59,16 @@ priv extern service Win {
     fn sleep(ms: u32) = "Sleep"
 }
 
+// WM_SETICON takes separate small and large icons. Windows owns the shared handles.
+priv fn set_game_icons(hwnd: u64) needs { Win } {
+    let module = Win.instance(0)
+    for slot in 0..2 {
+        let size = if slot == 0 { Win.metric(49) } else { Win.metric(11) }
+        let icon = Win.load_image(module,101,1,size,size,0x8000)
+        if icon != 0 { let _ = Win.send(hwnd,0x80,slot,icon) }
+    }
+}
+
 priv fn open() -> u64 needs { Win } {
     Win.dpi()
     // WS_POPUP keeps the client area borderless in both display modes.
@@ -66,6 +78,7 @@ priv fn open() -> u64 needs { Win } {
     // The drag handle delegates movement to the native window loop.
     let proc = Win.address(Win.module(c"user32.dll"),c"DefWindowProcA")
     if proc == 0 || Win.set_proc(hwnd,-4,proc) == 0 { return 0 }
+    set_game_icons(hwnd)
     let dc = Win.dc(hwnd)
     // PIXELFORMATDESCRIPTOR, 40 bytes, version 1, double buffered RGBA.
     let spec: Vec<u32> = [0x10028, 37, 8192, 0, 8, 0, 0, 0, 0, 0]
