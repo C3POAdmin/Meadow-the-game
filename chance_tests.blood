@@ -101,7 +101,9 @@ test "chance scratch uncovers one prize by location even with most foil intact" 
         assert ticket.chance.rubbed > 3240 && ticket.chance.winner == 99
         tick_bonus(mut ticket,0.01,false,x,y,mut p)
         assert ticket.chance.winner == 0
-        tick_bonus(mut ticket,0.25,false,x,y,mut p)
+        tick_bonus(mut ticket,0.45,false,x,y,mut p)
+        assert ticket.phase == .Turning
+        tick_bonus(mut ticket,0.06,false,x,y,mut p)
         assert ticket.phase == .Reveal && same_prize(ticket.items[0],ticket.earned)
         let fresh = bonus_for(.Scratch,mut rng,p)
         let (cx,cy) = scratch_center(fresh.chance.pick)
