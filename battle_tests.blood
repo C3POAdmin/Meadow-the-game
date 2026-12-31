@@ -24,7 +24,7 @@ test "fifty Meadow redcaps start clear of walls and people" {
 test "lethal blue shots disable all kinds and never hit the owner" {
     let blocks = fortress()
     let rng = std.rand.seeded(77)
-    let kinds: Vec<Kind> = [.Walker,.Soldier,.Machine,.Beast,.Redcap]
+    let kinds: Vec<Kind> = [.Walker,.Soldier,.Machine,.Automaton,.Beast,.Cinder,.Leviathan,.Scorpion,.Watcher,.Redcap]
     for kind in kinds {
         let group: Vec<Actor> = [actor(.Machine,0.0,0.0,0.0),actor(kind,90.0,0.0,0.0)]
         let shots: Vec<Shot> = [launch(group[0],0,0.0)]

@@ -14,6 +14,14 @@ priv fn dollar_arc(u: f64,v: f64) -> f64 {
 }
 
 priv fn token_edge(kind: Supply,x: f64,y: f64) -> f64 {
+    if kind == .Mystery {
+        let v = y+0.24
+        let hook = if x < 0.0 && v > 0.0 {
+            std.f64.min(std.f64.hypot(x+0.27,v),std.f64.hypot(x,v-0.27))
+        } else { std.f64.abs(std.f64.hypot(x,v)-0.27) }
+        let stem = std.f64.hypot(x,y-clamp(y,0.03,0.18))
+        return std.f64.min(std.f64.min(stem,hook)-0.085,std.f64.hypot(x,y-0.45)-0.102)
+    }
     if kind == .Cash { return dollar_edge(x,y) }
     let u = std.f64.abs(x)
     let v = std.f64.abs(y)
@@ -29,6 +37,7 @@ priv fn token_edge(kind: Supply,x: f64,y: f64) -> f64 {
 }
 
 priv fn token_texture(kind: Supply) -> u32 {
+    if kind == .Mystery { return 33 }
     if kind == .Cash { 9 } else if kind == .Shield { 10 } else { 11 }
 }
 
@@ -75,8 +84,8 @@ priv fn mint_token(kind: Supply) needs { Gl } {
                 let peak = pixels[i]
                 let mid = pixels[i+1]
                 let low = pixels[i+2]
-                pixels[i] = low
-                pixels[i+1] = if kind == .Shield { mid } else { peak }
+                pixels[i] = if kind == .Mystery { peak } else { low }
+                pixels[i+1] = if kind == .Mystery { low } else if kind == .Shield { mid } else { peak }
                 pixels[i+2] = if kind == .Shield { peak } else { mid }
             }
             pixels[i+3] = (alpha*255.0).to_u8()

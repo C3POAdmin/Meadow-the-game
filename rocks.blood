@@ -32,7 +32,7 @@ priv fn open_site(parts: [Block],first: u64,b: Block,sx: f64,sy: f64) -> bool {
 }
 
 priv fn outcrops(mut parts: Vec<Block>,world: u64,sx: f64,sy: f64,mut rng: std.rand.Rng) {
-    if world == 1 || world == 2 || world == 8 || world == 10 || world == 13 { return }
+    if islands(world) != .None || world == 8 || world == 10 || world == 13 { return }
     let first = parts.len()
     // Reserve space for the longest ridges before filling in the smaller formations.
     for tier in 0..4 {

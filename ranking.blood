@@ -52,7 +52,7 @@ priv fn decode_scores(words: [u64]) -> Vec<ResultRow> {
 }
 
 // Use the executable's directory regardless of the working directory at launch.
-priv fn score_path(suffix: str) -> Vec<u16> needs { Win } {
+priv fn executable_path(suffix: str) -> Vec<u16> needs { Win } {
     let path = Vec.filled<u16>(32768,0)
     let n = Win.module_path(0,mut path,32768).to_u64()
     if n == 0 || n+suffix.len() >= path.len() {
@@ -63,9 +63,28 @@ priv fn score_path(suffix: str) -> Vec<u16> needs { Win } {
     path
 }
 
+priv fn set_sibling(mut path: [u16],n: u64,name: str) {
+    let start = n
+    while start > 0 && path[start-1] != 92 { start -= 1 }
+    if start == 0 || start+name.len() >= path.len() {
+        path[0] = 0
+        return
+    }
+    for i in 0..name.len() { path[start+i] = name.byte(i).to_u16() }
+    path[start+name.len()] = 0
+}
+
+priv fn sibling_path(name: str) -> Vec<u16> needs { Win } {
+    let path = executable_path("")
+    let n = 0
+    while path[n] != 0 { n += 1 }
+    set_sibling(mut path,n,name)
+    path
+}
+
 priv fn load_scores() -> Vec<ResultRow> needs { Win } {
+    let handle = Win.file(sibling_path("Meadow.scores"),0x80000000,1,0,3,128,0)
     let empty: Vec<ResultRow> = []
-    let handle = Win.file(score_path(".scores"),0x80000000,1,0,3,128,0)
     if handle == -1 { return empty }
     let size: i64 = 0
     if Win.file_size(handle,mut size) == 0 || size < 16 || size > 67108864 || size%8 != 0 {
@@ -81,7 +100,7 @@ priv fn load_scores() -> Vec<ResultRow> needs { Win } {
 }
 
 priv fn save_scores(board: [ResultRow]) -> bool needs { Win } {
-    let temp = score_path(".scores.tmp")
+    let temp = sibling_path("Meadow.scores.tmp")
     let handle = Win.file(temp,0x40000000,0,0,2,128,0)
     if handle == -1 { return false }
     let data = encode_scores(board)
@@ -89,7 +108,7 @@ priv fn save_scores(board: [ResultRow]) -> bool needs { Win } {
     let done: u32 = 0
     let ok = Win.write_file(handle,data,bytes,mut done,0)
     let closed = Win.close_file(handle)
-    ok != 0 && closed != 0 && done == bytes && Win.replace_file(temp,score_path(".scores"),9) != 0
+    ok != 0 && closed != 0 && done == bytes && Win.replace_file(temp,sibling_path("Meadow.scores"),9) != 0
 }
 
 priv fn results_scale(w: f64,h: f64) -> f64 {

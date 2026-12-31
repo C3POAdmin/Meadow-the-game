@@ -151,7 +151,7 @@ priv fn start_hit(x: f64,y: f64,state: ReleaseState) -> StartAction {
     .Wait
 }
 priv fn launch_session(window: u64,mut full: bool) needs { Win, Gl, Wave } {
-    let board = load_scores()
+    let board: Vec<ResultRow> = []
     while play_round(window,mut full,mut board) {
         let _ = Win.release()
     }
@@ -327,17 +327,7 @@ priv fn splash(w: f64,h: f64,time: f64,castle: bool,progress: u64,attempt: u64,t
 priv fn castle_pixels(mut pixels: [u8]) -> bool needs { Win } {
     let icon = Win.load_image(Win.instance(0),101,1,256,256,0)
     if icon == 0 {
-        let path = Vec.filled<u16>(32768,0)
-        let n = Win.module_path(0,mut path,32768).to_u64()
-        let asset = wide_ascii("assets\\Meadow.ico")
-        if n > 0 && n < path.len() {
-            let start = n
-            while start > 0 && path[start-1] != 92 { start -= 1 }
-            if start+asset.len() <= path.len() {
-                for i in 0..asset.len() { path[start+i] = asset[i] }
-                icon = Win.icon_file(0,path,1,256,256,16)
-            }
-        }
+        icon = Win.icon_file(0,sibling_path("assets\\Meadow.ico"),1,256,256,16)
     }
     if icon == 0 { icon = Win.icon_file(0,wide_ascii("assets\\Meadow.ico"),1,256,256,16) }
     if icon == 0 { return false }

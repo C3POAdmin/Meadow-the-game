@@ -1,9 +1,10 @@
 namespace meadow
 
-@derive(Copy, Eq) priv enum Supply { Empty, Shield, Medical, Cash }
+@derive(Copy, Eq) priv enum Supply { Empty, Shield, Medical, Cash, Mystery }
 
 priv fn loot(world: u64,chance: f64,medical: f64) -> Supply {
     let tier = depth(world).to_f64()
+    if chance >= 0.9 && chance < 0.95 { return .Mystery }
     if chance >= 0.36 && chance < 0.76 { return .Cash }
     if chance >= 0.18+0.025*tier { return .Empty }
     if medical < 0.25+0.01*tier { .Medical } else { .Shield }
@@ -16,6 +17,7 @@ priv fn bridge_axis(v: f64) -> f64 {
 }
 
 priv fn supply_color(kind: Supply) -> u32 {
+    if kind == .Mystery { return 0xff71d7 }
     if kind == .Cash { return 0xffcf49 }
     if kind == .Medical { 0x60f599 } else { 0x55baff }
 }
@@ -29,7 +31,7 @@ priv fn place_supply(mut e: Actor,blocks: [Block],player_x: f64) {
         let sign = if i%2 == 0 { side } else { -side }
         let x = e.x+sign*span*std.f64.cos(a)
         let y = e.y+sign*span*std.f64.sin(a)
-        if e.world == 1 {
+        if islands(e.world) == .Lava {
             let u = bridge_axis(e.x)
             let v = bridge_axis(e.y)
             if std.f64.abs(e.x-u) < std.f64.abs(e.y-v) {
@@ -58,7 +60,10 @@ priv fn collect(mut p: Actor,mut e: Actor) {
     if !e.fallen || e.drop == .Empty || p.fallen || p.kind != .Soldier || e.drop_age < flight_time() { return }
     if std.f64.hypot(e.drop_x-p.x,e.drop_y-p.y) > 25.0 { return }
     let tier = depth(p.world)
-    if e.drop == .Cash {
+    if e.drop == .Mystery {
+        if p.pending_spin { return }
+        p.pending_spin = true
+    } else if e.drop == .Cash {
         p.cash += payout(e.world)
     } else if e.drop == .Medical {
         if p.hp >= 100 { return }

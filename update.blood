@@ -48,9 +48,9 @@ priv fn transfer(tag: str,progress: std.sync.Atomic<u64>,cancel: std.sync.Atomic
 // Rename the running image without overwriting any existing backup or score file.
 priv fn install_update(window: u64,bytes: [u8]) -> bool needs { Win, Web } {
     let id = Web.ticks()
-    let current = score_path("")
-    let staged = score_path(".${id}.new")
-    let backup = score_path(".${id}.previous")
+    let current = executable_path("")
+    let staged = executable_path(".${id}.new")
+    let backup = executable_path(".${id}.previous")
     if backup[0] == 0 || staged[0] == 0 || current[0] == 0 { return false }
     let file = Win.file(staged,0x40000000,0,0,1,128,0)
     if file == -1 { return false }

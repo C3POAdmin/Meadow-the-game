@@ -1,0 +1,97 @@
+namespace meadow
+
+test "prize token stops at one pending spin and uses the normal pickup arc" {
+    let p = actor(.Soldier,0.0,0.0,0.0)
+    let e = actor(.Machine,0.0,0.0,0.0)
+    e.fallen = true
+    e.drop = loot(0,0.92,0.4)
+    assert e.drop == .Mystery
+    collect(mut p,mut e)
+    assert !p.pending_spin
+    e.drop_age = flight_time()
+    collect(mut p,mut e)
+    assert p.pending_spin && e.echo == .Mystery && e.drop == .Empty
+    e.drop = .Mystery
+    collect(mut p,mut e)
+    assert e.drop == .Mystery
+}
+
+test "prize wheel shuffles balanced slices and claims the indicated reward once" {
+    let rng = std.rand.seeded(71)
+    let health = false
+    let shield = false
+    for _ in 0..32 {
+        let spin = new_spin(mut rng)
+        let small: u64 = 0
+        let green: u64 = 0
+        for item in spin.items {
+            if item.amount <= 10 { small += 1 }
+            if item.kind == .Medical { green += 1 }
+        }
+        assert green == 6 && small == 8
+        let p = actor(.Soldier,0.0,0.0,0.0)
+        p.hp = 20
+        p.pending_spin = true
+        tick_spin(mut spin,0.0,true,mut p)
+        assert p.pending_spin && spin.phase == .Turning
+        let pins: u64 = 0
+        for i in 0..125 {
+            tick_spin(mut spin,0.05,true,mut p)
+            pins += spin.clicks
+            if i < 100 { assert p.pending_spin }
+        }
+        assert pins == 51 && !p.pending_spin
+        let prize = spin.items[9]
+        if prize.kind == .Medical {
+            health = true
+            assert p.hp == 20+prize.amount && p.shield == 0
+        } else {
+            shield = true
+            assert p.shield == prize.amount && p.hp == 20
+        }
+        tick_spin(mut spin,0.1,true,mut p)
+        assert p.hp+p.shield == 20+prize.amount
+    }
+    assert health && shield
+}
+
+test "prize claim respects caps and waits until the reveal is over" {
+    let rng = std.rand.seeded(9)
+    let spin = new_spin(mut rng)
+    let p = actor(.Soldier,0.0,0.0,0.0)
+    p.hp = 98
+    p.shield = 99
+    p.pending_spin = true
+    assert spin_hit(0.0,354.0) && !spin_hit(0.0,254.0)
+    tick_spin(mut spin,0.0,true,mut p)
+    tick_spin(mut spin,5.0,true,mut p)
+    assert spin.steps == 51.0 && spin.clicks == 51 && p.pending_spin
+    tick_spin(mut spin,0.2,true,mut p)
+    assert spin.phase == .Reveal && spin.whoosh && p.pending_spin
+    tick_spin(mut spin,0.8,true,mut p)
+    assert spin.phase == .Claim && !spin.whoosh && p.pending_spin
+    assert p.hp == 98 && p.shield == 99
+    tick_spin(mut spin,0.01,true,mut p)
+    assert p.hp == 100 || p.shield == 100
+    assert p.hp+p.shield < 200
+}
+
+test "prize flipper queues distinct taps and sweep ends in silence" {
+    let cue = prize_audio()
+    let out = Vec.filled<f64>(960,0.0)
+    cue.pins = 2
+    mix_prize(mut cue,mut out)
+    assert cue.pins == 1 && out[2] != 0.0 && out[2] == out[3]
+    mix_prize(mut cue,mut out)
+    assert cue.pins == 0 && cue.position == 360
+    mix_prize(mut cue,mut out)
+    cue.sweep = 0
+    for _ in 0..35 {
+        let block = Vec.filled<f64>(960,0.0)
+        mix_prize(mut cue,mut block)
+        assert block[200] != 0.0
+    }
+    let quiet = Vec.filled<f64>(960,0.0)
+    mix_prize(mut cue,mut quiet)
+    for a in quiet { assert a == 0.0 }
+}

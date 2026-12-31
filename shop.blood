@@ -10,7 +10,7 @@ priv fn district(world: u64,seed: u64) -> Vec<Block> {
     let x = if vertical { side*rng.range_f64(6100.0,6750.0) } else { rng.range_f64(-6400.0,6400.0) }
     let y = if vertical { rng.range_f64(-4400.0,4400.0) } else { side*rng.range_f64(4150.0,4700.0) }
     // On island worlds use a main island intersected by both bridge axes.
-    if world == 1 || world == 2 {
+    if islands(world) != .None {
         x = bridge_axis(x*0.5)*2.0
         y = bridge_axis(y*0.5)*2.0-40.0
     }

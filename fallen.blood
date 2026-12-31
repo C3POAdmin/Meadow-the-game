@@ -2,7 +2,7 @@ namespace meadow
 
 // Spread the limbs as the body rolls onto its side. Equipment lands separately.
 priv fn fallen_human(p: Actor) needs { Gl } {
-    let army = p.kind == .Soldier || p.kind == .Redcap
+    let army = infantry(p.kind)
     let tan = p.kind == .Walker && p.world == 0
     let coat: u32 = if army { 0x839054 } else { 0x26b6b3 }
     let pants: u32 = if army { 0x595b39 } else { 0x375885 }

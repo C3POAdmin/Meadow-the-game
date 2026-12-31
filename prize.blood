@@ -1,0 +1,74 @@
+namespace meadow
+
+@derive(Copy,Eq) priv enum SpinPhase { Ready, Turning, Reveal, Claim }
+@derive(Copy) priv struct Prize { priv kind: Supply, priv amount: u64 }
+priv struct Spin {
+    priv items: Vec<Prize>
+    priv phase: SpinPhase
+    priv elapsed: f64
+    priv steps: f64
+    priv clicks: u64
+    priv kick: f64
+    priv whoosh: bool
+}
+
+priv fn empty_spin() -> Spin {
+    Spin { items: [],phase: .Ready,elapsed: 0.0,steps: 0.0,clicks: 0,kick: 0.0,whoosh: false }
+}
+
+priv fn new_spin(mut rng: std.rand.Rng) -> Spin {
+    let spin = empty_spin()
+    let values: Vec<u64> = [5,5,5,10,15,25]
+    for value in values {
+        spin.items.push(Prize { kind: .Medical,amount: value })
+        spin.items.push(Prize { kind: .Shield,amount: value })
+    }
+    for i in 1..spin.items.len() {
+        let j = (rng.unit()*(i+1).to_f64()).to_u64()
+        let tmp = spin.items[i]
+        spin.items[i] = spin.items[j]
+        spin.items[j] = tmp
+    }
+    spin
+}
+
+// Slices are numbered clockwise from twelve. The fixed pointer sits between two pins.
+priv fn winning_index(steps: f64) -> u64 { (12-(steps+0.5).to_u64()%12)%12 }
+
+priv fn prize_total(p: Actor,item: Prize) -> u64 {
+    let base = if item.kind == .Medical { p.hp } else { p.shield }
+    std.num.min(100,base+item.amount)
+}
+
+priv fn tick_spin(mut spin: Spin,dt: f64,pressed: bool,mut p: Actor) {
+    spin.clicks = 0
+    spin.whoosh = false
+    if !p.pending_spin { return }
+    if spin.phase == .Ready {
+        if pressed { spin.phase = .Turning }
+        return
+    }
+    if spin.phase == .Claim {
+        if pressed {
+            let item = spin.items[winning_index(spin.steps)]
+            let total = prize_total(p,item)
+            if item.kind == .Medical { p.hp = total } else { p.shield = total }
+            p.pending_spin = false
+        }
+        return
+    }
+    spin.elapsed += dt
+    spin.kick = std.f64.max(0.0,spin.kick-dt*12.0)
+    if spin.phase == .Turning {
+        let left = clamp(1.0-spin.elapsed/5.0,0.0,1.0)
+        let next = 51.0*(1.0-left*left*left)
+        spin.clicks = (next+0.5).to_u64()-(spin.steps+0.5).to_u64()
+        if spin.clicks > 0 { spin.kick = 1.0 }
+        spin.steps = next
+        if spin.elapsed >= 5.18 {
+            spin.phase = .Reveal
+            spin.elapsed -= 5.18
+            spin.whoosh = true
+        }
+    } else if spin.elapsed >= 0.72 { spin.phase = .Claim }
+}

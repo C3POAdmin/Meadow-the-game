@@ -1,0 +1,42 @@
+namespace meadow
+
+@derive(Copy) priv struct PrizeAudio {
+    priv pins: u64
+    priv position: u64
+    priv sweep: u64
+    priv low: f64
+    priv high: f64
+}
+
+priv fn prize_audio() -> PrizeAudio {
+    PrizeAudio { pins: 0,position: 600,sweep: 16800,low: 0.0,high: 0.0 }
+}
+
+// Queue contacts so even a frame spanning two pins gives two separate taps.
+priv fn mix_prize(mut cue: PrizeAudio,mut samples: [f64]) {
+    if cue.pins == 0 && cue.position >= 600 && cue.sweep >= 16800 { return }
+    for j in 0..480 {
+        let a = 0.0
+        if cue.position >= 600 && cue.pins > 0 {
+            cue.pins -= 1
+            cue.position = 0
+        }
+        if cue.position < 600 {
+            let t = cue.position.to_f64()/24000.0
+            let tap = std.f64.sin(8230.0*t)+0.55*std.f64.sin(16200.0*t)
+            a = 0.19*std.f64.exp(-230.0*t)*tap
+            cue.position += 1
+        }
+        if cue.sweep < 16800 {
+            let t = cue.sweep.to_f64()/16800.0
+            let envelope = std.f64.sin(t*3.14159265)
+            let n = (hash(cue.sweep.to_u32(),882)%65536).to_f64()/32768.0-1.0
+            cue.high += (0.1+0.42*(1.0-t))*(n-cue.high)
+            cue.low += (0.03+0.14*(1.0-t))*(n-cue.low)
+            a += 0.45*envelope*envelope*(cue.high-cue.low)
+            cue.sweep += 1
+        }
+        samples[2*j] += a
+        samples[2*j+1] += a
+    }
+}

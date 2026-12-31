@@ -1,0 +1,107 @@
+namespace meadow
+
+priv fn spin_hit(x: f64,y: f64) -> bool {
+    std.f64.abs(x) <= 139.0 && std.f64.abs(y-354.0) <= 35.0
+}
+
+priv fn prize_coin(kind: Supply,x: f64,y: f64,r: f64) needs { Gl } {
+    Gl.enable(0x0de1)
+    Gl.bind(0x0de1,token_texture(kind))
+    Gl.color(255,255,255,255)
+    Gl.begin(7)
+    patch(x-r,y-r,r*2.0,r*2.0,0.0,0.0,1.0,1.0)
+    Gl.end()
+    Gl.disable(0x0de1)
+}
+
+priv fn slice_angle(step: f64) -> f64 { step*0.5235987756 }
+
+priv fn prize_slice(item: Prize,step: f64,grow: f64) needs { Gl } {
+    let r = 278.0+132.0*grow
+    let y = -20.0+102.0*grow
+    let color = supply_color(item.kind)
+    let a = slice_angle(step)
+    let dx = std.f64.sin(a)
+    let dy = -std.f64.cos(a)
+    Gl.begin(6)
+    paint(0x10233c)
+    Gl.point(0.0,y)
+    paint(color)
+    for j in 0..33 {
+        let theta = a+0.256*(j.to_f64()/16.0-1.0)
+        Gl.point(r*std.f64.sin(theta),y-r*std.f64.cos(theta))
+    }
+    Gl.end()
+    let coin = r*0.817
+    let text = r*0.585
+    prize_coin(item.kind,dx*coin,y+dy*coin,48.0+26.0*grow)
+    let size = 3.0+1.5*grow
+    label("${item.amount}%",dx*text,y+dy*text-3.0*size,size,0x051126)
+}
+
+priv fn pin_wheel(spin: Spin) needs { Gl } {
+    disc(0.0,-20.0,301.0,0x142543,1.0,5)
+    disc(0.0,-20.0,300.0,0xff75d7,0.82,6)
+    disc(0.0,-20.0,280.0,0xe1fcff,0.84,6)
+    for i in 0..12 {
+        let step = spin.steps+i.to_f64()
+        prize_slice(spin.items[i],step,0.0)
+        let a = slice_angle(step+0.5)
+        let x = 288.0*std.f64.sin(a)
+        let y = -20.0-288.0*std.f64.cos(a)
+        disc(x,y,8.0,0x060f21,1.0,5)
+        disc(x,y,5.8,0xfff3ce,1.0,5)
+    }
+    disc(0.0,-20.0,72.0,0x0c132a,1.0,5)
+    disc(0.0,-20.0,71.0,0xff98df,0.9,6)
+    prize_coin(.Mystery,0.0,-20.0,96.0)
+    // The pin pushes the tip clockwise, then the spring returns it to vertical.
+    Gl.begin(4)
+    paint(0xfff5cd)
+    Gl.point(-18.0,-353.0)
+    Gl.point(18.0,-353.0)
+    paint(0xffaa39)
+    Gl.point(31.0*spin.kick,-285.0-9.0*spin.kick)
+    Gl.end()
+    disc(0.0,-351.0,11.0,0xffbf53,1.0,5)
+    disc(0.0,-351.0,5.5,0x352741,1.0,5)
+}
+
+priv fn spin_menu(spin: Spin,p: Actor,w: f64,h: f64,mx: f64,my: f64) needs { Gl } {
+    let scale = results_scale(w,h)
+    dim_scene(w,h)
+    Gl.translate(w,h,0.0)
+    Gl.scale(scale,scale,1.0)
+    let tint = supply_color(.Mystery)
+    if spin.phase != .Claim {
+        label("MYSTERY SPIN",0.0,-414.0,5.0,0xffdff7)
+        pin_wheel(spin)
+    }
+    if spin.phase == .Reveal || spin.phase == .Claim {
+        let t = clamp(spin.elapsed/0.72,0.0,1.0)
+        let grow = t*t*(3.0-2.0*t)
+        let item = spin.items[winning_index(spin.steps)]
+        tint = supply_color(item.kind)
+        Gl.begin(7)
+        box(0.0,0.0,w/scale,h/scale,((1.0+249.0*grow).to_u32()<<24)|0x050c1c)
+        Gl.end()
+        prize_slice(item,0.0,grow)
+        if spin.phase == .Claim {
+            let health = item.kind == .Medical
+            let name = if health { "HEALTH" } else { "SHIELDS" }
+            let before = if health { p.hp } else { p.shield }
+            let after = prize_total(p,item)
+            label("+${item.amount}% ${name}",0.0,119.0,5.0,tint)
+            let detail = if before == 100 { "${name} ALREADY FULL" } else { "${name} FROM ${before}% TO ${after}%" }
+            label(detail,0.0,211.0,3.0,0xe4eeff)
+        }
+    }
+    if spin.phase == .Ready || spin.phase == .Claim {
+        let hot = spin_hit(mx/scale,my/scale)
+        Gl.begin(7)
+        box(0.0,354.0,139.0,35.0,tint)
+        if !hot { box(0.0,354.0,136.0,32.0,0x0c172e) }
+        Gl.end()
+        label(if spin.phase == .Claim { "CLAIM" } else { "SPIN" },0.0,342.0,4.0,if hot { 0x091429 } else { tint })
+    }
+}

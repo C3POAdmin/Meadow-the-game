@@ -30,3 +30,14 @@ test "ranking ignores queued shots and the first half second of clicks" {
     assert !result_click(4294967200,300)
     assert result_click(4294967200,404)
 }
+
+test "ranking both builds share the same scores file" {
+    let target = wide_ascii("C:\\Games\\Meadow.scores")
+    for exe in ["C:\\Games\\meadow.exe","C:\\Games\\MeadowDev.exe"] {
+        let path = wide_ascii(exe)
+        let n = path.len()-1
+        for _ in 0..32 { path.push(0) }
+        set_sibling(mut path,n,"Meadow.scores")
+        for i in 0..target.len() { assert path[i] == target[i] }
+    }
+}

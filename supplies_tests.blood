@@ -63,7 +63,7 @@ test "supplies roll once on death and persist until approached" {
 }
 
 test "supplies in lava move to a reachable crossing" {
-    let e = actor(.Beast,-730.0,180.0,0.0)
+    let e = actor(.Cinder,-730.0,180.0,0.0)
     e.world = 1
     place_supply(mut e,fortress(),0.0)
     let x = e.drop_x

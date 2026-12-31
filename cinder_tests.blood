@@ -1,9 +1,8 @@
 namespace meadow
 
 test "cinder keeps beasts off both bridge axes and away from the deck edge" {
-    let b = actor(.Beast,740.0,100.0,0.0)
+    let b = actor(.Cinder,740.0,100.0,0.0)
     b.world = 1
-    b.height = 19.0
     assert passable(b,740.0,100.0)
     assert !passable(b,740.0,0.0)
     assert !passable(b,54.0,700.0)

@@ -2,6 +2,7 @@ namespace meadow
 
 // Transparent scratch texture. Use wider cells on the inner worlds for sea creatures.
 priv fn atlas() needs { Gl } {
+    mint_token(.Mystery)
     mint_token(.Cash)
     mint_token(.Medical)
     mint_token(.Shield)

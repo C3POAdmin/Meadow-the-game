@@ -20,7 +20,7 @@ priv fn beast(p: Actor) needs { Gl } {
     Gl.scale(size,size*(1.0-p.tilt/155.0),1.0)
     let gait_wave = if p.fallen { 0.0 } else { std.f64.sin(p.stride) }
     oval(-1.0,2.0,19.0,16.0,0x5520132a)
-    if p.world == 1 {
+    if p.kind == .Cinder {
         // A coal shell splits into glowing plates.
         for i in 0..7 {
             let a = i.to_f64()*0.8976
@@ -30,7 +30,7 @@ priv fn beast(p: Actor) needs { Gl } {
         oval(-3.0,0.0,12.5,13.0,0x421e31)
         oval(-6.0,0.0,6.0+gait_wave,7.0,0xffad24)
         oval(9.0,0.0,8.0,12.0,0x28182a)
-    } else if p.world == 2 {
+    } else if p.kind == .Leviathan {
         // Reef leviathan with trailing arms and a ridged mantle.
         for i in 0..7 {
             let y = (i.to_f64()-3.0)*4.0
@@ -43,7 +43,7 @@ priv fn beast(p: Actor) needs { Gl } {
         for i in 0..3 {
             oval(i.to_f64()*5.0-7.0,0.0,2.5,11.0-i.to_f64()*2.0,0x39bebe)
         }
-    } else if p.world == 3 {
+    } else if p.kind == .Scorpion {
         // Sand scorpion.
         for i in 0..2 {
             let s: f64 = if i == 0 { -1.0 } else { 1.0 }
@@ -72,7 +72,7 @@ priv fn beast(p: Actor) needs { Gl } {
         oval(3.0,0.0,9.5,9.5,0x271436)
     }
     if p.fallen { return }
-    if p.world == 4 {
+    if p.kind == .Watcher {
         oval(5.0,0.0,4.0,8.0,0x62ffdc)
         oval(6.0,0.0,2.0,5.0,0x241432)
     } else {

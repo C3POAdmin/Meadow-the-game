@@ -51,6 +51,7 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>) -> bool
     let wind = std.rand.seeded(last.to_u64())
     let seed = last.to_u64()
     let blocks = district(0,seed)
+    let spin = empty_spin()
     let shopping = false
     let on_porch = false
     let spent: f64 = 0.0
@@ -135,6 +136,29 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>) -> bool
                 shown = Win.ticks().to_i64()
                 park_cursor(window,w,h+caption_height(full).to_f64())
             }
+            continue
+        }
+        if group[0].pending_spin {
+            started += frame_ticks
+            let scale = results_scale(w,h)
+            let pressed = drag.fire && spin_hit((drag.x.to_f64()-w)/scale,(drag.y.to_f64()-h)/scale)
+            drag.fire = false
+            drag.moved = false
+            tick_spin(mut spin,dt,pressed,mut group[0])
+            audio.prize_audio.pins += spin.clicks
+            if spin.whoosh { audio.prize_audio.sweep = 0 }
+            if !group[0].pending_spin {
+                audio.tink_pos = 0
+                pause = .Playing
+                waiting_for_motion = true
+                landing_x = mx
+                landing_y = my
+                continue
+            }
+            playback(mut output,mut audio,1.0)
+            draw(w,h,x,y,zoom,blocks,group,shots,time,birds,cached,full)
+            spin_menu(spin,group[0],w,h,mx,my)
+            let _ = present(full,w,h,mx,my,pause)
             continue
         }
         if shopping {
@@ -255,9 +279,23 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>) -> bool
             for seen in visited { if seen { worlds += 1 } }
             let row = ResultRow { points: group[0].points,kills: group[0].kills,worlds: worlds,seconds: ((last-started)/freq).to_u64() }
             pause = .Hidden
+            // The other build may have finished a run since this one started.
+            let latest = load_scores()
+            if latest.len() >= board.len() { board = move latest }
             rank = insert_score(mut board,row)
             persisted = save_scores(board)
             group[0].tilt = 90.0
+            if drag.active {
+                Win.release()
+                drag.active = false
+            }
+            continue
+        }
+        if group[0].pending_spin {
+            spin = new_spin(mut rng)
+            pause = .Hidden
+            audio.voices.clear()
+            audio.fire.clear()
             if drag.active {
                 Win.release()
                 drag.active = false

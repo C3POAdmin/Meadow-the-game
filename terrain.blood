@@ -21,7 +21,7 @@ priv fn terrain_color(world: u64,x: f64,y: f64,n: f64,fine: f64) -> u32 {
         return 0x462569
     }
     let edge = shore(x,y)
-    if world == 2 {
+    if islands(world) == .Water {
         if edge > 0.18 { return if n < 0.48 { 0x4fa469 } else { 0x78bb69 } }
         if edge >= 0.0 { return 0xffdc9a }
         if edge > -0.055 { return 0xc3fff4 }
@@ -68,7 +68,7 @@ priv fn landscape(world: u64) needs { Gl } {
 // Each keep uses the same solid walls and open gates as projectile tracing.
 priv fn citadel(blocks: [Block],world: u64) needs { Gl } {
     if world == 0 { return castle(blocks) }
-    let trim: u32 = if world >= 5 { hue(world) } else if world == 1 { 0xff8626 } else if world == 2 { 0x239fbe } else if world == 3 { 0xffdc85 } else { 0x5cfad9 }
+    let trim: u32 = if world >= 5 { hue(world) } else if islands(world) == .Lava { 0xff8626 } else if islands(world) == .Water { 0x239fbe } else if world == 3 { 0xffdc85 } else { 0x5cfad9 }
     Gl.begin(7)
     for b in blocks {
         box(b.x+6.0,b.y+9.0,b.rx,b.ry,0x49201032)
@@ -94,7 +94,7 @@ priv fn citadel(blocks: [Block],world: u64) needs { Gl } {
         }
         let r = b.rx
         if world >= 5 { frontier_tower(b,world) }
-        else if world == 2 {
+        else if islands(world) == .Water {
             oval(b.x,b.y,r*0.84,r*0.84,0x154a72)
             oval(b.x,b.y,r*0.7,r*0.7,trim)
             oval(b.x-r*0.18,b.y-r*0.2,r*0.41,r*0.41,0x69e5ee)
@@ -117,7 +117,7 @@ priv fn citadel(blocks: [Block],world: u64) needs { Gl } {
                 Gl.point(b.x,b.y+a)
             }
             Gl.end()
-            oval(b.x,b.y,r*0.21,r*0.47,if world == 1 { 0xffedab } else { 0x301449 })
+            oval(b.x,b.y,r*0.21,r*0.47,if islands(world) == .Lava { 0xffedab } else { 0x301449 })
         }
     }
 }

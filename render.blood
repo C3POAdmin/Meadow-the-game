@@ -232,10 +232,10 @@ priv fn character(p: Actor) needs { Gl } {
         }
         Gl.end()
     }
-    if p.world >= 5 && !copper(p.world) && enemy(p.kind) { return frontier_enemy(p) }
-    if p.kind == .Beast { return beast(p) }
+    if frontier_kind(p.kind) { return frontier_enemy(p) }
+    if creature(p.kind) { return beast(p) }
     if afloat(p) { return rower(p) }
-    if p.fallen && p.kind != .Machine {
+    if p.fallen && !robot_kind(p.kind) {
         Gl.scale(1.4,1.4,1.0)
         fallen_human(p)
         return
@@ -245,7 +245,7 @@ priv fn character(p: Actor) needs { Gl } {
         let size = 1.6*p.height/58.0
         Gl.scale(if std.f64.cos(view) < 0.0 { -size } else { size },size,1.0)
         explorer(p.world == 0,gait(p),std.f64.sin(view),std.f64.sqrt(std.f64.max(0.0,1.0-std.f64.sin(view)*std.f64.sin(view))))
-    } else if p.kind == .Soldier || p.kind == .Redcap {
+    } else if infantry(p.kind) {
         Gl.scale(p.height/18.0,p.height/18.0,1.0)
         uniform(p,view)
     } else {

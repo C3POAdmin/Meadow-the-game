@@ -94,6 +94,7 @@ priv fn pickup_tink() -> Vec<f64> {
 priv struct Mixer {
     priv guns: Vec<Vec<f64>>
     priv fire: Vec<GunVoice>
+    priv prize_audio: PrizeAudio
     priv tink: Vec<f64>
     priv tink_pos: u64
     priv splash: Vec<f64>
@@ -117,7 +118,7 @@ priv fn mixer() -> Mixer {
     let tink = pickup_tink()
     let guns: Vec<Vec<f64>> = []
     for id in 0..7 { guns.push(gun_clip(id)) }
-    Mixer { guns: move guns, fire: [], tink_pos: tink.len(), tink: move tink, splash: oar_splash(), clips: move clips, voices: [], clock: 0, breeze: 0.0, gust: 0.0, hiss: 0.0, samples: Vec.filled<f64>(960,0.0), pcm: Vec.filled<i16>(960,0) }
+    Mixer { prize_audio: prize_audio(), guns: move guns, fire: [], tink_pos: tink.len(), tink: move tink, splash: oar_splash(), clips: move clips, voices: [], clock: 0, breeze: 0.0, gust: 0.0, hiss: 0.0, samples: Vec.filled<f64>(960,0.0), pcm: Vec.filled<i16>(960,0) }
 }
 
 // Fade ground sounds from halfway to the nearest screen edge through
@@ -142,7 +143,7 @@ priv fn locate(mut m: Mixer,group: [Actor],birds: [Flight],x: f64,y: f64,w: f64,
         let v = m.voices[i].clone()
         if p.fallen && enemy(p.kind) {
             if p.tilt == 0.0 && v.clip < 11 {
-                v.clip = if p.kind == .Redcap { 11 } else if p.kind == .Machine { 12 } else { 13 }
+                v.clip = if p.kind == .Redcap { 11 } else if robot_kind(p.kind) { 12 } else { 13 }
                 v.cursor = 0
                 v.gain = silent
             }
@@ -175,16 +176,16 @@ priv fn locate(mut m: Mixer,group: [Actor],birds: [Flight],x: f64,y: f64,w: f64,
             if step > v.step && !p.fallen {
                 v.cursor = 0
                 if p.muddy { v.splash = 0 }
-                v.clip = if p.kind == .Machine { 4+step%2 } else { (step+i)%4 }
+                v.clip = if robot_kind(p.kind) { 4+step%2 } else { (step+i)%4 }
             }
             if p.fallen { v.cursor = 14400 }
         }
         v.stride = p.stride
         v.step = step
-        let radius: f64 = if p.kind == .Machine { 190.0 } else { 135.0 }
+        let radius: f64 = if robot_kind(p.kind) { 190.0 } else { 135.0 }
         let pos = stereo(p.x-x,p.y-y,radius)
         let volume = ground_gain(zoom)*viewport_gain(p.x-x,p.y-y,w,h,zoom)
-        if !boating && p.kind != .Machine { volume *= 0.5 }
+        if !boating && !robot_kind(p.kind) { volume *= 0.5 }
         if boating && !moving { volume = 0.0 }
         v.target = Stereo { l: pos.l*volume,r: pos.r*volume }
         m.voices[i] = v
@@ -241,6 +242,7 @@ priv fn mix_block(mut m: Mixer,zoom: f64) {
         m.voices[i] = v
     }
     mix_guns(mut m)
+    mix_prize(mut m.prize_audio,mut m.samples)
     // Pickup feedback bypasses the distance and altitude gains.
     let count = std.num.min(480,m.tink.len()-m.tink_pos)
     for j in 0..count {

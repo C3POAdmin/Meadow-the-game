@@ -12,8 +12,8 @@ priv fn resonate(mut band: Band,input: f64,hz: f64,decay: f64) -> f64 {
 }
 
 priv fn defeat_sound(kind: Kind) -> Vec<f64> {
-    let robot = kind == .Machine
-    let alien = kind == .Beast
+    let robot = robot_kind(kind)
+    let alien = creature(kind)
     let frames: u64 = if alien { 20160 } else if robot { 17280 } else { 13440 }
     let clip = Vec.filled<f64>(frames,0.0)
     let low = Band { a: 0.0,b: 0.0 }

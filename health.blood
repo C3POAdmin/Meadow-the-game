@@ -53,13 +53,15 @@ priv fn visible_targets(group: [Actor]) -> u64 {
     total
 }
 
-priv fn enemy_color(world: u64) -> u32 {
-    if world >= 5 { return hue(world) }
-    if world == 1 { 0xff672e } else if world == 2 { 0xb494ff } else if world == 3 { 0xef7849 } else if world == 4 { 0xe257f7 } else { 0xff5952 }
-}
-
-priv fn enemy_title(world: u64) -> str {
-    if world == 1 { "CINDERS" } else if world == 2 { "LEVIATHANS" } else if world == 3 { "SCORPIONS" } else if world == 4 { "WATCHERS" } else { "REDCAPS" }
+priv fn enemy_badge(e: Actor) -> (str,u32) {
+    match e.kind {
+        .Cinder => ("CINDERS",0xff672e),
+        .Leviathan => ("LEVIATHANS",0xb494ff),
+        .Scorpion => ("SCORPIONS",0xef7849),
+        .Watcher => ("WATCHERS",0xe257f7),
+        .Redcap => ("REDCAPS",0xff5952),
+        _ => (species(e.world,robot_kind(e.kind)),hue(e.world))
+    }
 }
 
 priv fn meter(fraction: f64,left: f64,y: f64,width: f64,height: f64,color: u32) needs { Gl } {
@@ -151,10 +153,11 @@ priv fn health_display(group: [Actor],w: f64,h: f64,offset: f64) needs { Gl } {
     Gl.translate(0.0,183.0,0.0)
     let count = visible_targets(group)
     if count == 0 { return }
-    let color = enemy_color(p.world)
+    let first = 1
+    while !tracked(group[first]) { first += 1 }
+    let (name,color) = enemy_badge(group[first])
     let spacing = clamp((2.0*h-offset-planet_space-361.0)/count.to_f64(),3.0,25.0)
     panel(left,94.0,44.0+spacing*count.to_f64(),color)
-    let name = if p.world >= 5 { species(p.world,group[group.len()-1].kind == .Machine) } else { enemy_title(p.world) }
     label(name,hud_center(left,name),108.0,2.0,color)
     label("$count",hud_value(left,"$count"),108.0,2.0,color)
     let y = 130.0+spacing*0.5

@@ -7,5 +7,5 @@
 *.o
 *.obj
 /meadow
-*.exe.scores
-*.exe.scores.tmp
+*.scores
+*.scores.tmp

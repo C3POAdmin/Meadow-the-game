@@ -65,10 +65,18 @@ priv fn trace_at(blocks: [Block], x: f64, y: f64, dx: f64, dy: f64, radius: f64,
 }
 
 
-@derive(Copy, Eq) priv enum Kind { Walker, Soldier, Redcap, Machine, Beast }
+@derive(Copy, Eq) priv enum Kind { Walker, Soldier, Redcap, Machine, Automaton, Beast, Cinder, Leviathan, Scorpion, Watcher }
 
 priv fn enemy(kind: Kind) -> bool {
-    kind == .Redcap || kind == .Machine || kind == .Beast
+    !traveller(kind)
+}
+
+priv fn traveller(kind: Kind) -> bool { kind == .Soldier || kind == .Walker }
+priv fn infantry(kind: Kind) -> bool { kind == .Soldier || kind == .Redcap }
+priv fn robot_kind(kind: Kind) -> bool { kind == .Machine || kind == .Automaton }
+priv fn frontier_kind(kind: Kind) -> bool { kind == .Automaton || kind == .Beast }
+priv fn creature(kind: Kind) -> bool {
+    enemy(kind) && !robot_kind(kind) && !infantry(kind)
 }
 
 priv struct Actor {
@@ -85,6 +93,7 @@ priv struct Actor {
     priv drop_x: f64
     priv drop_y: f64
     priv drop_age: f64
+    priv pending_spin: bool
     priv picked_up: bool
     priv echo_age: f64
     priv echo: Supply
@@ -111,8 +120,11 @@ priv struct Actor {
 }
 
 priv fn actor(kind: Kind, x: f64, y: f64, angle: f64) -> Actor {
-    let height: f64 = if kind == .Machine { 54.0 } else { 18.0 }
-    Actor { arrival: 0.0, caches: 0, muddy: false, exposed: 0.0, picked_up: false, echo: .Empty, echo_age: 0.0, cash: 0, health_pips: 0, shield_pips: 0, saved_fraction: 0, gear: 0, shield: 0, drop: .Empty, drop_x: x, drop_y: y, drop_age: 0.0, kills: 0, points: 0, hp: capacity(kind), recent: 0.0, world: 0, kind: kind, x: x, y: y, angle: angle, height: height, embarked: 0.0, stride: 0.0, recoil: 0.0, flash: 0.0, remaining: 0, interval: 0.0, cooldown: 0.0, fallen: false, tilt: 0.0 }
+    let height: f64 = match kind {
+        .Machine => 54.0, .Cinder => 19.0, .Leviathan => 64.0,
+        .Scorpion | .Watcher => 38.0, _ => 18.0
+    }
+    Actor { arrival: 0.0, caches: 0, muddy: false, exposed: 0.0, pending_spin: false, picked_up: false, echo: .Empty, echo_age: 0.0, cash: 0, health_pips: 0, shield_pips: 0, saved_fraction: 0, gear: 0, shield: 0, drop: .Empty, drop_x: x, drop_y: y, drop_age: 0.0, kills: 0, points: 0, hp: capacity(kind), recent: 0.0, world: 0, kind: kind, x: x, y: y, angle: angle, height: height, embarked: 0.0, stride: 0.0, recoil: 0.0, flash: 0.0, remaining: 0, interval: 0.0, cooldown: 0.0, fallen: false, tilt: 0.0 }
 }
 
 // Return first contact along a segment with a circular footprint.

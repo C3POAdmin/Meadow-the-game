@@ -50,7 +50,7 @@ priv fn frontier_tower(b: Block,id: u64) needs { Gl } {
 
 priv fn frontier_enemy(p: Actor) needs { Gl } {
     let id = p.world
-    let robot = p.kind == .Machine
+    let robot = robot_kind(p.kind)
     let tier = depth(id)
     let tint: u32 = if p.fallen { 0x595769 } else { hue(id) }
     let shell: u32 = if robot { 0x364965 } else { 0x5b2859 }
@@ -127,11 +127,11 @@ priv fn body_plan(id: u64) -> u64 {
 }
 
 priv fn pursuit(p: Actor) -> f64 {
-    if p.world < 5 { return 38.0 }
+    if !frontier_kind(p.kind) && !robot_kind(p.kind) { return 38.0 }
     let base: f64 = match body_plan(p.world) {
         0 => 48.0, 1 => 39.0, 2 => 44.0, 3 => 24.0, _ => 32.0
     }
-    base+depth(p.world).to_f64()*2.0+if p.kind == .Beast { 4.0 } else { 0.0 }
+    base+depth(p.world).to_f64()*2.0+if creature(p.kind) { 4.0 } else { 0.0 }
 }
 
 @derive(Copy, Eq) priv enum Weapon { Single, Triple, Fan, Beam, Burst }
@@ -195,7 +195,7 @@ priv fn fire_ready(mut p: Actor,id: u64,dt: f64,mut rng: std.rand.Rng,mut shots:
         }
     } else if p.cooldown <= 0.0 {
         volley(p,id,mut shots)
-        if p.kind == .Redcap || p.kind == .Soldier { p.recoil = 0.12 }
+        if infantry(p.kind) { p.recoil = 0.12 }
         if firing_mode(p,id) == .Beam {
             p.cooldown = beam_duration(p.world)+if p.kind == .Soldier { 0.45 } else { beam_rest(p.world) }
             return
@@ -206,7 +206,7 @@ priv fn fire_ready(mut p: Actor,id: u64,dt: f64,mut rng: std.rand.Rng,mut shots:
         }
         if p.kind == .Soldier { return }
         p.cooldown = (5.0+rng.unit()*11.0)/fire_rate(p.world)
-        if p.world == 1 { p.cooldown *= 1.3 }
+        if p.kind == .Cinder { p.cooldown *= 1.3 }
     }
 }
 priv fn appendages(p: Actor,robot: bool,tint: u32,wave: f64) needs { Gl } {

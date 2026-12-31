@@ -44,20 +44,26 @@ priv fn bridge(x: f64,y: f64) -> bool {
     crossing(x,y) <= 48.0 && shore(x,y) < 0.0
 }
 
+@derive(Copy,Eq) priv enum IslandTerrain { None, Lava, Water }
+
+priv fn islands(world: u64) -> IslandTerrain {
+    match world { 1 => .Lava, 2 => .Water, _ => .None }
+}
+
 priv fn afloat(p: Actor) -> bool {
-    p.world == 2 && (p.kind == .Soldier || p.kind == .Walker) && shore(p.x,p.y) < 0.0
+    traveller(p.kind) && islands(p.world) == .Water && shore(p.x,p.y) < 0.0
 }
 
 priv fn passable(p: Actor,x: f64,y: f64) -> bool {
-    if p.world == 1 && (p.kind == .Soldier || p.kind == .Walker) { return crossing(x,y) <= 40.0 || shore(x,y) >= 0.0 }
-    if p.world == 1 && p.kind == .Beast { return crossing(x,y) > 48.0+p.height*0.5 && shore(x,y) < 0.0 }
-    if p.world == 2 && p.kind == .Beast { return shore(x,y) < -0.22 }
+    if traveller(p.kind) && islands(p.world) == .Lava { return crossing(x,y) <= 40.0 || shore(x,y) >= 0.0 }
+    if p.kind == .Cinder { return crossing(x,y) > 48.0+p.height*0.5 && shore(x,y) < 0.0 }
+    if p.kind == .Leviathan { return shore(x,y) < -0.22 }
     true
 }
 
 priv fn sees(e: Actor,p: Actor,blocks: [Block]) -> bool {
     if !enemy(e.kind) { return false }
-    if p.kind != .Soldier || p.fallen || (e.world == 1 && !bridge(p.x,p.y)) { return false }
+    if p.kind != .Soldier || p.fallen { return false }
     let dx = p.x-e.x
     let dy = p.y-e.y
     let range = dx*dx+dy*dy
@@ -65,7 +71,7 @@ priv fn sees(e: Actor,p: Actor,blocks: [Block]) -> bool {
     if p.arrival >= 2.0 || range > 700.0*700.0 { return false }
     let t = 1.0-p.arrival*0.5
     let awareness = t*t*(3.0-2.0*t)
-    let reach = (if e.world == 1 { 300.0 } else { 460.0 })*awareness
+    let reach = (if e.kind == .Cinder { 300.0 } else { 460.0 })*awareness
     if range > reach*reach && (range > 700.0*700.0*awareness*awareness || !at_lookout(blocks,e)) { return false }
     if range > 85.0*85.0 && p.exposed <= 0.0 && p.recoil <= 0.0 && p.remaining == 0 && ground_at(blocks,p) == .Reeds { return false }
     trace(blocks,e.x,e.y,dx,dy,4.0) > 1.0
@@ -78,25 +84,28 @@ priv fn inhabitants(world: u64,blocks: [Block],mut rng: std.rand.Rng) -> Vec<Act
     residents(move p,blocks,mut rng)
 }
 
-priv fn copper(world: u64) -> bool { world == 7 }
+priv fn resident_kind(world: u64,mut rng: std.rand.Rng) -> Kind {
+    match world {
+        0 => .Redcap, 1 => .Cinder, 2 => .Leviathan, 3 => .Scorpion,
+        4 => .Watcher, 7 => .Machine,
+        _ => if rng.unit() < 0.5 { .Automaton } else { .Beast }
+    }
+}
 
 priv fn residents(move player: Actor,blocks: [Block],mut rng: std.rand.Rng) -> Vec<Actor> {
     let world = player.world
     let group: Vec<Actor> = [move player]
-    let mechanical = copper(world) || (world >= 5 && rng.unit() < 0.5)
+    let resident = resident_kind(world,mut rng)
     for _ in 0..2000 {
         if group.len() >= population(world) { break }
         let x = rng.range_f64(-1900.0,1900.0)
         let y = rng.range_f64(-1350.0,1350.0)
         if std.f64.abs(x) < 490.0 && std.f64.abs(y) < 390.0 { continue }
-        let kind: Kind = if group.len() <= 21 { .Walker } else if world == 0 { .Redcap } else if mechanical { .Machine } else { .Beast }
+        let kind: Kind = if group.len() <= 21 { .Walker } else { resident }
         let e = actor(kind,x,y,rng.unit()*6.2831853)
         e.world = world
         if enemy(kind) { e.hp = monster_hp(world) }
-        if kind == .Beast {
-            e.height = if world == 1 { 19.0 } else if world == 2 { 64.0 } else { 38.0 }
-        }
-        if world >= 5 && !copper(world) && kind != .Walker { e.height = 30.0+depth(world).to_f64()*3.5 }
+        if frontier_kind(kind) { e.height = 30.0+depth(world).to_f64()*3.5 }
         if trace(blocks,x,y,0.0,0.0,e.height*0.5) <= 1.0 { continue }
         if !passable(e,x,y) || !clear_path(group,group.len(),e,0.0,0.0) { continue }
         e.cooldown = (1.0+rng.unit()*4.0)/fire_rate(world)

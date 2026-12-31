@@ -24,17 +24,13 @@ test "world lava bridges and automatic dinghy" {
     assert !afloat(p)
 }
 
-test "world walls and bridge restrict targeting" {
+test "world walls and fallen players restrict targeting" {
     let blocks = fortress()
     let p = actor(.Soldier,330.0,200.0,0.0)
     let e = actor(.Machine,490.0,200.0,0.0)
     assert !sees(e,p,blocks)
     p.y = 0.0
     e.y = 0.0
-    assert sees(e,p,blocks)
-    e.world = 1
-    assert !sees(e,p,blocks)
-    p.x = 710.0
     assert sees(e,p,blocks)
     p.fallen = true
     assert !sees(e,p,blocks)
@@ -74,7 +70,7 @@ test "world inhabitants stay in their habitats and coasts tile" {
         let group = inhabitants(world,blocks,mut rng)
         assert group.len() == population(world)
         for p in group {
-            if p.kind == .Beast || p.kind == .Machine { assert p.hp == monster_hp(world) }
+            if enemy(p.kind) { assert p.hp == monster_hp(world) }
             assert p.world == world && passable(p,p.x,p.y)
             assert std.f64.abs(shore(p.x,p.y)-shore(p.x+2048.0,p.y-2048.0)) < 0.000001
         }
@@ -96,3 +92,45 @@ test "world lava blocks walking off a bridge" {
 
 
 
+
+test "world beasts can fire across shores and bridges without walking onto islands" {
+    let blocks: Vec<Block> = []
+    for id in 1..3 {
+        let e = actor(if id == 1 { .Cinder } else { .Leviathan },740.0,120.0,0.0)
+        let p = actor(.Soldier,900.0,0.0,0.0)
+        e.world = id
+        p.world = id
+        assert passable(e,e.x,e.y) && !passable(e,p.x,p.y)
+        assert sees(e,p,blocks)
+        p.arrival = 6.0
+        assert !sees(e,p,blocks)
+        p.arrival = 0.0
+        e.cooldown = 0.0
+        let group: Vec<Actor> = [p.clone(),e.clone()]
+        let shots: Vec<Shot> = []
+        let rng = std.rand.seeded(1)
+        move_group(mut group,blocks,mut rng,0.05,0.0,false,0.0,0.0,false,mut shots)
+        assert shots.len() > 0
+        p.x = 740.0
+        assert sees(e,p,blocks)
+        p.y = -120.0
+        assert sees(e,p,blocks)
+    }
+}
+
+test "character traits follow the creature even away from its home world" {
+    let lava = actor(.Cinder,740.0,120.0,0.0)
+    let sea = actor(.Leviathan,740.0,120.0,0.0)
+    let p = actor(.Soldier,740.0,0.0,0.0)
+    assert lava.height == 19.0 && sea.height == 64.0
+    assert !passable(lava,740.0,0.0) && passable(sea,740.0,0.0)
+    assert sees(lava,p,[]) && sees(sea,p,[])
+    p.y = -230.0
+    assert !sees(lava,p,[]) && sees(sea,p,[])
+    let a = std.rand.seeded(123)
+    let b = std.rand.seeded(123)
+    let shots: Vec<Shot> = []
+    fire_enemy(mut lava,1,true,0.1,mut a,mut shots)
+    fire_enemy(mut sea,1,true,0.1,mut b,mut shots)
+    assert lava.cooldown == sea.cooldown*1.3
+}
