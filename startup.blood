@@ -41,7 +41,7 @@ priv fn page_tag(html: str) -> str {
     parts[1].clone()
 }
 
-// Only the public HTML page is read. No response text is used as a command or URL.
+// Use HTTPS for both the public release pages and the version-pinned asset.
 priv shareable extern service Web {
     fn open(@ptr agent: [u16],access: u32,proxy: u64,bypass: u64,flags: u32) -> u64 = "WinHttpOpen"
     fn timeouts(session: u64,resolve: i32,connect: i32,send: i32,receive: i32) -> i32 = "WinHttpSetTimeouts"
@@ -52,6 +52,9 @@ priv shareable extern service Web {
     fn query(req: u64,info: u32,name: u64,mut code: u32,mut size: u32,index: u64) -> i32 = "WinHttpQueryHeaders"
     fn read(req: u64,@ptr mut buffer: [u8],size: u32,mut count: u32) -> i32 = "WinHttpReadData"
     fn close(handle: u64) -> i32 = "WinHttpCloseHandle"
+    fn algorithm(mut handle: u64,@ptr name: [u16],provider: u64,flags: u32) -> i32 = "BCryptOpenAlgorithmProvider"
+    fn hash_bytes(handle: u64,key: u64,key_size: u32,@ptr bytes: [u8],n: u32,@ptr mut digest: [u8],size: u32) -> i32 = "BCryptHash"
+    fn close_algorithm(handle: u64,flags: u32) -> i32 = "BCryptCloseAlgorithmProvider"
     fn ticks() -> u32 = "GetTickCount"
 }
 
@@ -61,50 +64,69 @@ priv fn wide_ascii(value: str) -> Vec<u16> {
     out
 }
 
-priv fn fetch_tag(progress: std.sync.Atomic<u64>,cancel: std.sync.Atomic<u64>) -> str needs { Web } {
+@derive(Copy,Eq) priv enum Resource { Latest, Assets, Binary }
+
+priv fn fetch(path: str,kind: Resource,progress: std.sync.Atomic<u64>,cancel: std.sync.Atomic<u64>) -> Vec<u8> needs { Web } {
     let start = Web.ticks().to_u64()
     let session = Web.open(wide_ascii("Meadow Update Check"),0,0,0,0)
-    if session == 0 { return "" }
+    if session == 0 { return [] }
     defer { let _ = Web.close(session) }
-    if Web.timeouts(session,1800,2200,2000,2500) == 0 { return "" }
+    if Web.timeouts(session,1800,2200,2000,2500) == 0 { return [] }
     let server = Web.connect(session,wide_ascii("github.com"),443,0)
-    if server == 0 { return "" }
+    if server == 0 { return [] }
     defer { let _ = Web.close(server) }
-    let req = Web.request(server,0,wide_ascii("/C3POAdmin/Meadow-the-game/releases/latest"),0,0,0,0x00800000)
-    if req == 0 { return "" }
+    let req = Web.request(server,0,wide_ascii(path),0,0,0,0x00800000)
+    if req == 0 { return [] }
     defer { let _ = Web.close(req) }
-    if cancel.load(.Acquire) != 0 { return "" }
-    progress.store(25,.Release)
-    if Web.send(req,0,0,0,0,0,0) == 0 { return "" }
-    if cancel.load(.Acquire) != 0 { return "" }
-    progress.store(50,.Release)
-    if Web.receive(req,0) == 0 { return "" }
+    if cancel.load(.Acquire) != 0 { return [] }
+    if kind == .Latest { progress.store(25,.Release) }
+    if Web.send(req,0,0,0,0,0,0) == 0 { return [] }
+    if cancel.load(.Acquire) != 0 { return [] }
+    if kind == .Latest { progress.store(50,.Release) }
+    if Web.receive(req,0) == 0 { return [] }
     let code: u32 = 0
     let size: u32 = 4
-    if Web.query(req,0x20000013,0,mut code,mut size,0) == 0 || code != 200 { return "" }
-    if cancel.load(.Acquire) != 0 { return "" }
-    progress.store(75,.Release)
-    // GitHub places the release URL in the HTML head. Stop as soon as it arrives.
+    if Web.query(req,0x20000013,0,mut code,mut size,0) == 0 || code != 200 { return [] }
+    if cancel.load(.Acquire) != 0 { return [] }
+    if kind == .Latest { progress.store(75,.Release) }
+    let binary = kind == .Binary
+    let limit: u64 = if binary { 33554432 } else { 262144 }
+    let length: u32 = 0
+    size = 4
+    if Web.query(req,0x20000005,0,mut length,mut size,0) == 0 { length = 0 }
+    if binary && length.to_u64() > limit { return [] }
     let data: Vec<u8> = []
-    let chunk = Vec.filled<u8>(8192,0)
-    while cancel.load(.Acquire) == 0 && data.len() < 131072 {
-        if (Web.ticks().to_u64()+4294967296-start)%4294967296 >= 6000 { return "" }
+    let chunk = Vec.filled<u8>(16384,0)
+    while cancel.load(.Acquire) == 0 {
+        let elapsed = (Web.ticks().to_u64()+4294967296-start)%4294967296
+        if elapsed >= if binary { 60000 } else { 6000 } { return [] }
         let count: u32 = 0
-        if Web.read(req,mut chunk,8192,mut count) == 0 || count == 0 { return "" }
-        let end = data.len()
+        if Web.read(req,mut chunk,16384,mut count) == 0 { return [] }
+        if count == 0 {
+            if length != 0 && length.to_u64() != data.len() { return [] }
+            return data
+        }
+        if data.len()+count.to_u64() > limit { return [] }
+        let end: u64 = 0
         for i in 0..count.to_u64() {
             data.push(chunk[i])
             if chunk[i] == 62 { end = data.len() }
         }
-        let html = std.text.from_utf8(data.slice(0,end)) ?? ""
-        if html.contains("property=\"og:url\"") { return page_tag(html) }
-        if html.contains("</head>") { return "" }
+        if kind == .Latest && end > 0 {
+            let html = std.text.from_utf8(data.slice(0,end)) ?? ""
+            if html.contains("property=\"og:url\"") { return data.slice(0,end) }
+            if html.contains("</head>") { return [] }
+        }
+        if binary {
+            let total = if length == 0 { data.len()+1048576 } else { length.to_u64() }
+            progress.store(std.num.min(98,10+88*data.len()/total),.Release)
+        }
     }
-    ""
+    []
 }
 
 @derive(Copy,Eq) priv enum StartAction { Wait, Bypass, Retry, Download, Close }
-@derive(Copy,Eq) priv enum ReleaseState { Checking, Unavailable, Current, Newer }
+@derive(Copy,Eq) priv enum ReleaseState { Checking, Unavailable, Current, Newer, Downloading, Ready, Failed, InstallFailed }
 
 priv fn release_state(tag: str) -> ReleaseState {
     if version_code(tag) == 0 { return .Unavailable }
@@ -113,14 +135,17 @@ priv fn release_state(tag: str) -> ReleaseState {
 }
 
 priv fn startup_label(state: ReleaseState) -> str {
-    if state == .Checking { "BYPASS" } else { "CONTINUE" }
+    if state == .Ready { "CLOSE AND INSTALL" } else if state == .Checking || state == .Downloading { "BYPASS" } else { "CONTINUE" }
 }
 
 priv fn start_hit(x: f64,y: f64,state: ReleaseState) -> StartAction {
     if std.f64.abs(y-176.0) > 31.0 { return .Wait }
-    if std.f64.abs(x-155.0) <= 142.0 { return .Bypass }
+    if std.f64.abs(x-155.0) <= 142.0 {
+        if state == .Ready { return .Close }
+        return .Bypass
+    }
     if std.f64.abs(x+155.0) <= 142.0 {
-        if state == .Newer { return .Download }
+        if state == .Newer || state == .Failed || state == .InstallFailed { return .Download }
         if state == .Unavailable { return .Retry }
     }
     .Wait
@@ -150,15 +175,17 @@ priv fn startup(window: u64,mut full: bool) needs { Win, Gl, Wave, Web, std.task
     let mx: f64 = 0.0
     let my: f64 = 0.0
     let time: f64 = 0.0
-    let failed_link = false
+    let tag = ""
     loop {
         let progress = std.sync.Atomic.new<u64>(5)
         let cancel = std.sync.Atomic.new<u64>(0)
-        let tag = ""
+        let payload: Vec<u8> = []
+        let active: ReleaseState = if tag == "" { .Checking } else { .Downloading }
+        let request_tag = tag.clone()
         action = .Wait
         scope {
             let job = fork {
-                fetch_tag(progress,cancel)
+                transfer(request_tag,progress,cancel)
             }
             while !std.tasks.Task.is_finished(job) {
                 if !poll(window,-1,mut pause,mut full,mut drag,freq,mut last,mut dt,mut wheel,mut dx,mut dy,mut mx,mut my,mut w,mut h) {
@@ -167,38 +194,46 @@ priv fn startup(window: u64,mut full: bool) needs { Win, Gl, Wave, Web, std.task
                 }
                 time += dt
                 if drag.fire {
-                    action = start_hit(drag.x.to_f64()-w,drag.y.to_f64()-h,.Checking)
+                    action = start_hit(drag.x.to_f64()-w,drag.y.to_f64()-h,active)
                     drag.fire = false
                     if action == .Bypass { break }
                 }
-                splash(w,h,time,progress.load(.Acquire),attempt,"",false,mx,my)
+                splash(w,h,time,progress.load(.Acquire),attempt,tag,active,mx,my)
                 let _ = present(full,w,h,mx,my,.Hidden)
             }
             // Finish the current bounded WinHTTP call and close every handle before play.
             if action != .Wait { cancel.store(1,.Release) }
-            tag = std.tasks.Task.join_ok(move job)
+            payload = std.tasks.Task.join_ok(move job)
         }
         if action == .Close { return }
         if action == .Bypass { break }
-        let state = release_state(tag)
+        let state: ReleaseState = if active == .Checking {
+            tag = page_tag(std.text.from_utf8(payload) ?? "")
+            release_state(tag)
+        } else if payload.is_empty() { .Failed } else { .Ready }
         let elapsed: f64 = 0.0
         loop {
-            if !poll(window,-1,mut pause,mut full,mut drag,freq,mut last,mut dt,mut wheel,mut dx,mut dy,mut mx,mut my,mut w,mut h) { return }
-            time += dt
-            elapsed += dt
-            if drag.fire {
+            if !poll(window,-1,mut pause,mut full,mut drag,freq,mut last,mut dt,mut wheel,mut dx,mut dy,mut mx,mut my,mut w,mut h) {
+                action = .Close
+            } else if drag.fire {
                 action = start_hit(drag.x.to_f64()-w,drag.y.to_f64()-h,state)
                 drag.fire = false
-                if action == .Download {
-                    failed_link = Win.browse(window,c"open",c"https://github.com/C3POAdmin/Meadow-the-game/releases/latest/download/meadow.exe",0,0,1) <= 32
-                }
-                if action == .Bypass || action == .Retry { break }
             }
-            splash(w,h,time,100,attempt,tag,failed_link,mx,my)
+            if action == .Close {
+                if state != .Ready || install_update(window,payload) { return }
+                state = .InstallFailed
+                action = .Wait
+            }
+            if action != .Wait { break }
+            time += dt
+            elapsed += dt
+            splash(w,h,time,100,attempt,tag,state,mx,my)
             let _ = present(full,w,h,mx,my,.Hidden)
             if state == .Current && elapsed >= 4.0 { break }
         }
+        if action == .Download { continue }
         if action != .Retry { break }
+        tag = ""
         attempt += 1
     }
     launch_session(window,mut full)
@@ -211,7 +246,7 @@ priv fn start_button(x: f64,text: str,accent: u32,hot: bool) needs { Gl } {
     label(text,x,170.0,2.0,accent)
 }
 
-priv fn splash(w: f64,h: f64,time: f64,progress: u64,attempt: u64,tag: str,failed: bool,mx: f64,my: f64) needs { Gl } {
+priv fn splash(w: f64,h: f64,time: f64,progress: u64,attempt: u64,tag: str,state: ReleaseState,mx: f64,my: f64) needs { Gl } {
     projection(w,h)
     Gl.disable(0x0de1)
     Gl.enable(0x0be2)
@@ -234,8 +269,8 @@ priv fn splash(w: f64,h: f64,time: f64,progress: u64,attempt: u64,tag: str,faile
     disc(0.0,-178.0,66.0+pulse*35.0,hue(0),0.7*(1.0-pulse),6)
     label("MEADOW",0.0,-77.0,10.0,0xe7fff6)
     label("V${game_version()}",0.0,17.0,2.0,0x91adc6)
-    let state: ReleaseState = if progress < 100 { .Checking } else { release_state(tag) }
-    let tint: u32 = if state == .Unavailable { 0xffc477 } else { 0x55edb1 }
+    let failed = state == .Failed || state == .InstallFailed
+    let tint: u32 = if state == .Unavailable || failed { 0xffc477 } else { 0x55edb1 }
     Gl.begin(7)
     box(0.0,69.0,297.0,5.0,0x25354e)
     let fill = 297.0*progress.to_f64()/100.0
@@ -245,13 +280,23 @@ priv fn splash(w: f64,h: f64,time: f64,progress: u64,attempt: u64,tag: str,faile
         if attempt > 1 { "RETRYING GITHUB" } else { "CHECKING GITHUB FOR UPDATES" }
     } else if state == .Unavailable {
         "UPDATE CHECK UNAVAILABLE"
-    } else if state == .Newer {
-        if failed { "LINK FAILED   ${tag.replace("v","V")}" } else { "NEW VERSION AVAILABLE   ${tag.replace("v","V")}" }
-    } else { "UP TO DATE" }
+    } else if state == .Downloading { "DOWNLOADING UPDATE   ${progress}%" }
+    else if state == .Failed { "DOWNLOAD OR VERIFICATION FAILED" }
+    else if state == .InstallFailed { "INSTALL FAILED   CHECK FOLDER ACCESS" }
+    else if state == .Ready { "DOWNLOAD SUCCESSFUL" }
+    else if state == .Newer { "NEW VERSION AVAILABLE   ${tag.replace("v","V")}" }
+    else { "UP TO DATE" }
     label(status,0.0,98.0,2.0,tint)
     let hover = start_hit(mx,my,state)
     if state == .Newer { start_button(-155.0,"DOWNLOAD UPDATE",0x83caff,hover == .Download) }
+    else if failed { start_button(-155.0,"RETRY",0xffc477,hover == .Download) }
     else if state == .Unavailable { start_button(-155.0,"RETRY",0xffc477,hover == .Retry) }
-    else { label(if state == .Checking { "CHECKING" } else { "READY" },-155.0,170.0,2.0,0x91adc6) }
-    start_button(155.0,startup_label(state),0x55edb1,hover == .Bypass)
+    else if state == .Ready {
+        label("UPDATE VERIFIED",-155.0,170.0,2.0,0x91adc6)
+        label("CLOSE THIS WINDOW TO INSTALL AND REOPEN MEADOW",0.0,228.0,2.0,0xc3d9fa)
+    } else {
+        let text = if state == .Checking { "CHECKING" } else if state == .Downloading { "DOWNLOADING" } else { "READY" }
+        label(text,-155.0,170.0,2.0,0x91adc6)
+    }
+    start_button(155.0,startup_label(state),0x55edb1,hover == .Bypass || hover == .Close)
 }

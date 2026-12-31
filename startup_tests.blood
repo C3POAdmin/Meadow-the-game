@@ -37,3 +37,22 @@ test "release button only offers bypass while checking" {
     assert startup_label(.Current) == "CONTINUE"
     assert startup_label(.Newer) == "CONTINUE"
 }
+
+test "update binds the digest to the selected executable and tag" {
+    let digest = "109ef155a07bdb234a477464fb0c5ede0614f55a624516f7714487d656dcf54e"
+    let page = "<li><a href=\"/C3POAdmin/Meadow-the-game/releases/download/v0.5/meadow.exe\">game</a><span>sha256:${digest}</span></li>"
+    assert asset_digest(page,"v0.5") == digest
+    assert asset_digest(page,"v0.6") == ""
+    assert asset_digest(page.replace("meadow.exe","other.exe"),"v0.5") == ""
+    assert asset_digest(page.replace("sha256:","</li><li>sha256:"),"v0.5") == ""
+    assert asset_digest(page.replace(digest,"deadbeef"),"v0.5") == ""
+}
+
+test "update only installs after a verified download" {
+    assert startup_label(.Downloading) == "BYPASS"
+    assert start_hit(155.0,176.0,.Downloading) == .Bypass
+    assert start_hit(-155.0,176.0,.Downloading) == .Wait
+    assert start_hit(-155.0,176.0,.Failed) == .Download
+    assert start_hit(155.0,176.0,.Ready) == .Close
+    assert start_hit(155.0,176.0,.Failed) == .Bypass
+}
