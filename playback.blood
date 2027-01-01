@@ -17,6 +17,24 @@ priv extern service Wave {
     fn data(dest: u64,@ptr src: [i16],bytes: u64) = "RtlMoveMemory"
 }
 
+// PlaySound keeps the buffer until stopped. Main owns it across menu and round changes.
+priv fn install_chink(window: u64) -> u64 needs { Win, Wave } {
+    let wav = chink_wave()
+    let data = Wave.alloc(0,wav.len()*2)
+    if data == 0 { return 0 }
+    Wave.data(data,wav,wav.len()*2)
+    if Win.put_sound(window,wide_ascii("MeadowChink"),data) == 0 {
+        let _ = Wave.free(data)
+        return 0
+    }
+    data
+}
+
+priv fn button_chink(window: u64) needs { Win } {
+    let data = Win.get_sound(window,wide_ascii("MeadowChink"))
+    if data != 0 { let _ = Win.play_sound(data,0,7) } // ASYNC | NODEFAULT | MEMORY
+}
+
 priv struct Output {
     priv device: u64
     priv buffers: Vec<u64>

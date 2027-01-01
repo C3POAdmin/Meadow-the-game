@@ -76,7 +76,7 @@ priv fn confirm_exit(window: u64,mut full: bool,name: u64,rank: u64,freq: i64,mu
             drag.active = false }
         if ready && drag.fire {
             let action = exit_hit(drag.x.to_f64()-w,drag.y.to_f64()-h,scale,name,rank)
-            if action != .Wait { return action }
+            if action != .Wait { button_chink(window); return action }
         }
         drag.fire = false
         exit_screen(name,rank,w,h,scale,exit_hit(mx,my,scale,name,rank))

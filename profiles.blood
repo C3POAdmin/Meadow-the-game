@@ -126,19 +126,22 @@ priv fn choose_player(window: u64,mut full: bool,board: [ResultRow]) -> Option<P
                 else if key == 27 { action = 7 }
                 else { name = name_key(name,key) }
             }
-            if action == 7 { typing = false }
+            if action == 7 { button_chink(window); typing = false }
             if action == 6 && new_name_valid(players,name) {
+                button_chink(window)
                 if persist_player(name,[]) { return .Some(Profile { name: name,data: [] }) }
                 profile_warning("Could not create a player. Check that the game folder is writable or use Guest Quick Start.")
             }
         } else if action == 6 {
+            button_chink(window)
             name = 0
             typing = true
-        } else if action == 7 { return .Some(Profile { name: 0,data: [] }) }
+        } else if action == 7 { button_chink(window); return .Some(Profile { name: 0,data: [] }) }
         else if action < 6 && page*6+action < players.len() {
+            button_chink(window)
             return .Some(players[page*6+action].clone())
-        } else if action == 8 && page > 0 { page -= 1 }
-        else if action == 9 && (page+1)*6 < players.len() { page += 1 }
+        } else if action == 8 && page > 0 { button_chink(window); page -= 1 }
+        else if action == 9 && (page+1)*6 < players.len() { button_chink(window); page += 1 }
         keys.clear()
         player_screen(players,board,page,typing,name,w,h,mx,my)
         let _ = present(full,w,h,mx,my,pause)

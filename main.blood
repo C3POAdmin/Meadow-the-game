@@ -18,7 +18,13 @@ pub fn main() -> u8 {
         pause_labels()
         bake_reels()
         let full = true
+        let sound = install_chink(window)
         startup(window,mut full)
+        if sound != 0 {
+            let _ = Win.remove_sound(window,wide_ascii("MeadowChink"))
+            let _ = Win.play_sound(0,0,0)
+            let _ = Wave.free(sound)
+        }
     }
     0
 }
@@ -173,10 +179,12 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>,name: u6
             if shown >= 0 && drag.fire {
                 let action = result_action(drag.x.to_f64()-w,drag.y.to_f64()-h,results_scale(w,h))
                 if action == .Retry {
+                    button_chink(window)
                     silence(output)
                     return true
                 }
                 if action == .Exit {
+                    button_chink(window)
                     exiting = true
                     continue
                 }
@@ -217,12 +225,13 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>,name: u6
             if drag.fire {
                 let choice = shop_hit((drag.x.to_f64()-w)/scale,(drag.y.to_f64()-h)/scale)
                 if choice == 19 {
+                    button_chink(window)
                     shopping = false
                     pause = .Playing
                     waiting_for_motion = true
                     landing_x = mx
                     landing_y = my
-                } else if buy(mut group[0],choice) { spent = 0.85 }
+                } else if buy(mut group[0],choice) { button_chink(window); spent = 0.85 }
             }
             drag.fire = false
             drag.moved = false
@@ -244,7 +253,9 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>,name: u6
                 }
             }
             let target = hovered_control(full,w,h,mx,my) == .None && std.f64.abs(mx) < w && std.f64.abs(my) < h && Win.foreground() == window
+            let previous_shop = map.deck.shop
             let leaving = station_input(mut map,drag,w,h,mx,my,wheel,dt)
+            if leaving || previous_shop != map.deck.shop { button_chink(window) }
             drag.fire = false
             drag.moved = false
             movement_pointer(mut pointer_hidden,target && !leaving)

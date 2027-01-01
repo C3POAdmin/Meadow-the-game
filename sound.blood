@@ -91,6 +91,30 @@ priv fn pickup_tink() -> Vec<f64> {
     clip
 }
 
+priv fn pcm_sample(a: f64) -> i16 {
+    (31000.0*a/(1.0+std.f64.abs(a))).to_i16()
+}
+
+// A mono PCM WAV lets menus play the pickup sound even with the world mixer paused.
+priv fn chink_wave() -> Vec<i16> {
+    let clip = pickup_tink()
+    let bytes = clip.len()*2
+    let wav: Vec<i16> = [0x4952,0x4646,(bytes+36).to_i16(),0,0x4157,0x4556,
+        0x6d66,0x2074,16,0,1,1,24000,0,48000u64.to_i16(),0,2,16,
+        0x6164,0x6174,bytes.to_i16(),0]
+    for sample in clip { wav.push(pcm_sample(sample)) }
+    wav
+}
+
+test "menu chink contains the pickup samples at native rate" {
+    let wav = chink_wave()
+    let clip = pickup_tink()
+    assert wav.len() == clip.len()+22
+    assert wav[12] == 24000
+    assert wav[20].to_u64() == clip.len()*2
+    for i in 0..clip.len() { assert wav[i+22] == pcm_sample(clip[i]) }
+}
+
 priv struct Mixer {
     priv corridor: Vec<u64>,priv ear: u64,priv hall: f64,priv volume: f64
     priv guns: Vec<Vec<f64>>
@@ -257,8 +281,7 @@ priv fn mix_block(mut m: Mixer,zoom: f64) {
     }
     m.tink_pos += count
     for j in 0..960 {
-        let a = m.samples[j]
-        m.pcm[j] = (31000.0*a/(1.0+std.f64.abs(a))).to_i16()
+        m.pcm[j] = pcm_sample(m.samples[j])
     }
     m.clock += 480
 }

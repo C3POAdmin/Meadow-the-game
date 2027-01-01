@@ -130,12 +130,16 @@ priv fn bonus_input(mut spin: Spin,mut p: Actor,mut audio: Mixer,mut drag: Drag,
     let px = if drag.fire { drag.x.to_f64()-w } else { mx }
     let py = if drag.fire { drag.y.to_f64()-h } else { my }
     if spin.phase == .Choosing {
-        if drag.fire { choose_bonus(mut spin,reel_hit(px,py,w,h),mut bag,mut rng,mut p) }
+        if drag.fire {
+            choose_bonus(mut spin,reel_hit(px,py,w,h),mut bag,mut rng,mut p)
+            if spin.phase != .Choosing || !p.pending_spin { audio.tink_pos = 0 }
+        }
         drag.fire = false
         drag.moved = false
         return
     }
     let pressed = drag.fire && (spin.phase == .Turning || spin_hit(px/scale,py/scale))
+    if pressed && spin.phase == .Ready { audio.tink_pos = 0 }
     drag.fire = false
     drag.moved = false
     let before = trial_score(spin.skill)

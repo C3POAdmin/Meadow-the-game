@@ -234,6 +234,7 @@ priv fn startup(window: u64,mut full: bool) needs { Win, Gl, Wave, Web, std.task
                 time += dt
                 if drag.fire {
                     action = splash_hit(drag.x.to_f64()-w,drag.y.to_f64()-h,w,h,active)
+                    if action != .Wait { button_chink(window) }
                     drag.fire = false
                     if action == .Bypass { break }
                 }
@@ -256,6 +257,7 @@ priv fn startup(window: u64,mut full: bool) needs { Win, Gl, Wave, Web, std.task
                 action = .Close
             } else if drag.fire {
                 action = splash_hit(drag.x.to_f64()-w,drag.y.to_f64()-h,w,h,state)
+                if action != .Wait { button_chink(window) }
                 drag.fire = false
             }
             if action == .Close {
