@@ -92,6 +92,7 @@ priv fn pickup_tink() -> Vec<f64> {
 }
 
 priv struct Mixer {
+    priv corridor: Vec<u64>,priv ear: u64,priv hall: f64,priv volume: f64
     priv guns: Vec<Vec<f64>>
     priv fire: Vec<GunVoice>
     priv prize_audio: PrizeAudio
@@ -118,7 +119,7 @@ priv fn mixer() -> Mixer {
     let tink = pickup_tink()
     let guns: Vec<Vec<f64>> = []
     for id in 0..7 { guns.push(gun_clip(id)) }
-    Mixer { prize_audio: prize_audio(), guns: move guns, fire: [], tink_pos: tink.len(), tink: move tink, splash: oar_splash(), clips: move clips, voices: [], clock: 0, breeze: 0.0, gust: 0.0, hiss: 0.0, samples: Vec.filled<f64>(960,0.0), pcm: Vec.filled<i16>(960,0) }
+    Mixer { corridor: [],ear: 0,hall: 0.0,volume: 0.0,prize_audio: prize_audio(), guns: move guns, fire: [], tink_pos: tink.len(), tink: move tink, splash: oar_splash(), clips: move clips, voices: [], clock: 0, breeze: 0.0, gust: 0.0, hiss: 0.0, samples: Vec.filled<f64>(960,0.0), pcm: Vec.filled<i16>(960,0) }
 }
 
 // Fade ground sounds from halfway to the nearest screen edge through
@@ -205,6 +206,10 @@ priv fn locate(mut m: Mixer,group: [Actor],birds: [Flight],x: f64,y: f64,w: f64,
 
 // Mix one 20 ms stereo block. Ramp changes to avoid clicks on camera jumps.
 priv fn mix_block(mut m: Mixer,zoom: f64) {
+    if m.hall > 0.0 {
+        hall_block(mut m)
+        return
+    }
     let wind = wind_gain(zoom)
     let gust = 0.76+0.17*std.f64.sin(m.clock.to_f64()*0.000043)+0.07*std.f64.sin(m.clock.to_f64()*0.00012)
     for j in 0..480 {

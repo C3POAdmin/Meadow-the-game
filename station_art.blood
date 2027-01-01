@@ -1,0 +1,148 @@
+namespace meadow
+
+priv fn deck_frame(x: f64,y: f64,w: f64,h: f64,corner: f64,tint: u32) needs { Gl } {
+    Gl.begin(6)
+    paint(tint)
+    Gl.point(x-w+corner,y-h)
+    Gl.point(x+w-corner,y-h)
+    Gl.point(x+w,y-h+corner)
+    Gl.point(x+w,y+h-corner)
+    Gl.point(x+w-corner,y+h)
+    Gl.point(x-w+corner,y+h)
+    Gl.point(x-w,y+h-corner)
+    Gl.point(x-w,y-h+corner)
+    Gl.end()
+}
+
+priv fn station_picture(id: u32,tint: u32) needs { Gl } {
+    Gl.enable(0x0de1)
+    Gl.bind(0x0de1,id)
+    Gl.begin(7)
+    paint(tint)
+    patch(0.0,0.0,1672.0,941.0,0.0,0.0,1672.0/2048.0,941.0/2048.0)
+    Gl.end()
+    Gl.disable(0x0de1)
+}
+
+priv fn illuminate(id: u64,pulse: f64) needs { Gl } {
+    let r = room(id)
+    for i in 0..4 {
+        let d = i.to_f64()*2.0
+        deck_frame(r.x,r.y,r.rx+d,r.ry+d,29.0+d,0x16ffe753)
+    }
+    deck_frame(r.x,r.y,r.rx+1.0,r.ry+1.0,30.0,0xfff08b)
+    // Remap the underlying room to gold without losing its floor and furniture detail.
+    Gl.enable(0x0de1)
+    Gl.bind(0x0de1,90)
+    let a = r.rx-2.0
+    let b = r.ry-2.0
+    let xs = [-a+28.0,a-28.0,a,a,a-28.0,-a+28.0,-a,-a]
+    let ys = [-b,-b,-b+28.0,b-28.0,b,b,b-28.0,-b+28.0]
+    for pass in 0..2 {
+        if pass == 1 { Gl.blend(1,1) }
+        Gl.begin(6)
+        if pass == 0 { paint(0xffce26) }
+        else { Gl.color(202,(100.0+pulse*22.0).to_u8(),5,255) }
+        for i in 0..8 {
+            let x = r.x+xs[i]
+            let y = r.y+ys[i]
+            Gl.uv(x/2048.0,(941.0-y)/2048.0)
+            Gl.point(x,y)
+        }
+        Gl.end()
+    }
+    Gl.blend(0x0302,0x0303)
+    Gl.disable(0x0de1)
+}
+
+priv fn station_target(x: f64,y: f64,hot: bool) needs { Gl } {
+    let c: u32 = if hot { 0xffeb70 } else { 0xc8ffe4 }
+    disc(x,y,14.0,0x020905,0.3,5)
+    disc(x,y,12.0,c,1.0,6)
+    disc(x,y,2.4,c,1.0,5)
+    Gl.begin(7)
+    for sign in [-1.0f64,1.0] {
+        box(x+sign*15.0,y,6.0,1.8,0x04140d)
+        box(x,y+sign*15.0,1.8,6.0,0x04140d)
+        box(x+sign*15.0,y,5.5,0.8,c)
+        box(x,y+sign*15.0,0.8,5.5,c)
+    }
+    Gl.end()
+}
+
+priv fn station_button(id: u64,x: f64,y: f64,half: f64,hot: bool) needs { Gl } {
+    deck_frame(x,y,half,29.0,9.0,if hot { 0xffea78 } else { 0x507f69 })
+    deck_frame(x,y,half-1.5,27.5,8.0,if hot { 0x4a4118 } else { 0x12291f })
+    station_text(id,x,y,23.0,if hot { 0xffef9d } else { 0xd4fce6 })
+}
+
+priv fn station_view(deck: Deck,w: f64,h: f64,mx: f64,my: f64,target: bool) needs { Gl } {
+    profile_sky(w,h)
+    let s = deck_scale(w,h)
+    let bottom = (h-my)/s
+    let top = (h+my)/s
+    let pulse = 0.5+0.5*std.f64.sin(deck.clock*2.5)
+    let hot: u64 = if !deck.inside && !deck.dragged && bottom > 90.0 && top > 84.0 {
+        deck_hit(deck,mx,my,s)
+    } else { 99 }
+    Gl.translate(w,h,0.0)
+    if deck.inside {
+        let scale = std.f64.min(w/836.0,h/470.5)
+        Gl.scale(scale,scale,1.0)
+        Gl.translate(-836.0,-470.5,0.0)
+        station_picture(91,0xffffff)
+        // Reflections and suspended particles around the active shield.
+        Gl.blend(0x0302,1)
+        disc(831.0,425.0,122.0,0x18eaff,0.055+pulse*0.095,5)
+        disc(831.0,692.0,60.0,0x21baff,0.08+pulse*0.08,5)
+        for i in 0..32 {
+            let t = deck.clock*0.28+(hash(i.to_u32(),77)%1000).to_f64()/1000.0
+            let u = t-t.to_u64().to_f64()
+            let px = 758.0+(hash(i.to_u32(),21)%148).to_f64()+5.0*std.f64.sin(t*9.0)
+            disc(px,490.0-u*185.0,1.8,0x9dfbff,0.82*std.f64.sin(u*3.14159),5)
+        }
+        Gl.blend(0x0302,0x0303)
+    } else {
+        Gl.scale(s*deck.zoom,s*deck.zoom,1.0)
+        Gl.translate(-deck.x,-deck.y,0.0)
+        Gl.blend(1,1)
+        station_picture(90,0x90beaa)
+        Gl.blend(0x0302,0x0303)
+        if hot != 99 { illuminate(hot,pulse) }
+        visitors(deck,w,h,s*deck.zoom)
+        let repair = room(2)
+        let size = 1.0/deck.zoom
+        Gl.translate(repair.x,repair.y+repair.ry-24.0*size,0.0)
+        Gl.scale(size,size,1.0)
+        deck_frame(0.0,0.0,64.0,18.0,6.0,0xf009201a)
+        disc(-39.0,0.0,5.0,0x8effaf,0.7+0.3*pulse,5)
+        station_text(37,9.0,0.0,16.0,0xa9ffd0)
+    }
+    Gl.reset()
+    Gl.translate(w,h,0.0)
+    Gl.scale(s,s,1.0)
+    let y = h/s
+    if deck.inside {
+        station_button(34,0.0,y-48.0,175.0,bottom <= 90.0 && std.f64.abs(mx/s) < 175.0)
+    } else {
+        Gl.begin(7)
+        box(0.0,-y+41.0,w/s,43.0,0xfa061410)
+        box(0.0,-y+84.0,w/s,1.0,0x315748)
+        box(0.0,y-45.0,w/s,46.0,0xfa061410)
+        box(0.0,y-91.0,w/s,1.0,0x315748)
+        box(-576.0,-y+42.0,1.0,18.0,0x427563)
+        Gl.end()
+        station_text(24,-720.0,-y+41.0,36.0,0xc0ffdb)
+        station_text(25,-399.0,-y+42.0,20.0,0x8cb7a2)
+        station_text(28,192.0,-y+42.0,21.0,0x94c4ae)
+        station_text(if hot == 99 { 26 } else { hot*2 },-662.0,y-60.0,29.0,if hot == 99 { 0xc7f9e0 } else { 0xffe66a })
+        station_text(if hot == 99 { 27 } else { hot*2+1 },-662.0,y-26.0,21.0,0x9ac7b1)
+        station_text(if hot == 99 { 39 } else if hot == 2 { 29 } else { 36 },-328.0,y-46.0,21.0,if hot == 2 { 0xffeb76 } else { 0x8eb8a3 })
+        station_text(30,76.0,y-46.0,18.0,0x99baa9)
+        for i in 0..3 {
+            station_button(31+i,landing_pad(i),y-46.0,100.0,bottom <= 90.0 && std.f64.abs(mx/s-landing_pad(i)) < 100.0)
+        }
+    }
+    Gl.reset()
+    if target { station_target(w+mx,h+my,hot != 99) }
+}

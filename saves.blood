@@ -172,6 +172,10 @@ priv fn encode_run(run: Run) -> Vec<u64> {
     store_pool(mut data,run.bag.chance,chances())
     store_pool(mut data,run.bag.skill,skills())
     store_pool(mut data,run.bag.puzzle,puzzles())
+    if docked(map) {
+        data.push(flag(map.deck.inside))
+        for v in [map.deck.x,map.deck.y,map.deck.zoom] { data.push(std.f64.to_bits(v)) }
+    }
     data
 }
 
@@ -192,8 +196,8 @@ priv fn open_run(move data: Vec<u64>,fresh: u64) -> Option<Run> {
     run.shopping = take_word(mut r) != 0
     run.porch = take_word(mut r) != 0
     run.map.active = take_word(mut r) != 0
-    run.map.origin = bounded(mut r,world_count()-1)
-    run.map.destination = bounded(mut r,world_count()-1)
+    run.map.origin = bounded(mut r,run.map.nodes.len()-1)
+    run.map.destination = bounded(mut r,run.map.nodes.len()-1)
     run.seconds = take_real(mut r)
     run.time = take_real(mut r)
     run.x = take_real(mut r)
@@ -246,6 +250,12 @@ priv fn open_run(move data: Vec<u64>,fresh: u64) -> Option<Run> {
     run.bag.chance = read_pool(mut r,chances())
     run.bag.skill = read_pool(mut r,skills())
     run.bag.puzzle = read_pool(mut r,puzzles())
+    if docked(run.map) {
+        run.map.deck.inside = take_word(mut r) == 1
+        run.map.deck.x = take_real(mut r)
+        run.map.deck.y = take_real(mut r)
+        run.map.deck.zoom = clamp(take_real(mut r),1.0,deck_limit())
+    }
     if r.bad || r.pos != r.data.len() { return .None }
     .Some(move run)
 }

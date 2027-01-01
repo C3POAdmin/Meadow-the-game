@@ -3,7 +3,7 @@ namespace meadow
 priv fn focus(nodes: [Node],x: f64,y: f64) -> u64 {
     let best = x*x+y*y
     let id: u64 = 0
-    for i in 1..world_count() {
+    for i in 1..nodes.len() {
         let dx = nodes[i].x-x
         let dy = nodes[i].y-y
         if dx*dx+dy*dy < best {

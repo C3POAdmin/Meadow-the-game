@@ -69,11 +69,16 @@ priv fn grass() needs { Gl } {
 }
 
 priv fn terrain_texture(id: u32,move pixels: Vec<u8>) needs { Gl } {
+    square_texture(id,1024,move pixels)
+}
+
+priv fn square_texture(id: u32,width: u64,move pixels: Vec<u8>) needs { Gl } {
     Gl.bind(0x0de1,id)
     Gl.param(0x0de1,0x2801,0x2703)
     Gl.param(0x0de1,0x2800,0x2601)
-    let n: u64 = 1024
-    for level in 0..11 {
+    let n = width
+    for level in 0..12 {
+        if n == 0 { break }
         Gl.upload(0x0de1,level.to_i32(),0x1908,n.to_i32(),n.to_i32(),0,0x1908,0x1401,pixels)
         for j in 0..(n/2) {
             for i in 0..(n/2) {

@@ -1,0 +1,150 @@
+namespace meadow
+
+test "station three radial routes reach Meridian and connect back" {
+    for seed in 0..50 {
+        let map = chart_at(seed)
+        assert map.nodes.len() == world_count()+3
+        for i in 0..3 {
+            let id = world_count()+i
+            let parent = dock_world(i)
+            assert depth(parent) == 4 && map.nodes[id].degree == 1
+            assert linked(map.nodes,parent,id) && linked(map.nodes,id,parent)
+            let a = map.nodes[id]
+            let b = map.nodes[parent]
+            assert focus(map.nodes,a.x,a.y) == id
+            assert std.f64.hypot(a.x-b.x,a.y-b.y) > 280.0
+            recenter(mut map,parent)
+            assert depart(mut map,id)
+            assert arrived(mut map,10.0)
+            recenter(mut map,id)
+            assert depart(mut map,parent)
+        }
+    }
+}
+
+test "station walkways clear and each room selects through zoom" {
+    let deck = new_deck()
+    assert room_at(475.0,180.0) == 99
+    assert room_at(275.0,318.0) == 99
+    assert room_at(100.0,65.0) == 99
+    for i in 0..12 {
+        let r = room(i)
+        assert room_at(r.x,r.y) == i
+        assert deck_hit(deck,r.x-836.0,r.y-470.5,1.0) == i
+        zoom_deck(mut deck,1.45,181.0,-298.0)
+        assert deck_hit(deck,181.0,-298.0,1.0) == 2
+        deck = new_deck()
+    }
+}
+
+test "station full resolution PNG files load into filtered textures" {
+    provide { Win,Gl } {
+        let (hwnd,problem) = prepare_window()
+        assert hwnd != 0 && problem == ""
+        assert station_images()
+        assert Gl.last_error() == 0
+    }
+}
+
+test "station drag stays outside and click opens Aegis across a save" {
+    let .Some(run) = open_run([],44) else {
+        assert false
+        return
+    }
+    run.world = dock_world(2)
+    run.group = inhabitants(run.world,district(run.world,44),mut run.rng)
+    dock_at(mut run.map,world_count()+2)
+    let drag = Drag { left: true,active: false,fire: true,moved: false,x: 1046,y: 284 }
+    let _ = station_input(mut run.map,drag,862.0,578.0,184.0,-294.0,1.0,0.01)
+    drag.left = false
+    drag.fire = false
+    let _ = station_input(mut run.map,drag,862.0,578.0,120.0,-294.0,1.0,0.01)
+    assert !run.map.deck.inside && run.map.deck.x > 836.0
+    drag.fire = true
+    let _ = station_input(mut run.map,drag,862.0,578.0,184.0,-294.0,1.0,0.01)
+    assert run.map.deck.inside
+    let .Some(restored) = open_run(encode_run(run),0) else {
+        assert false
+        return
+    }
+    assert docked(restored.map) && restored.map.deck.inside
+    assert restored.map.deck.x == run.map.deck.x
+}
+
+
+test "station pedestrians wait then walk and narrow for oncoming traffic" {
+    let a = promenade(0,0.0)
+    let b = promenade(0,3.0)
+    let c = promenade(0,21.0)
+    assert a.x == b.x && c.x > b.x
+    assert passing(a,a) == 1.0
+    assert passing(a,promenade(8,0.0)) == 0.0
+    let deck = new_deck()
+    zoom_deck(mut deck,50.0,0.0,0.0)
+    assert deck.zoom == deck_limit()
+    assert chatter_gain(deck.zoom) > chatter_gain(3.0)
+}
+
+test "station stereo chatter loops at a blended seam" {
+    provide { Win } {
+        let m = mixer()
+        m.corridor = load_words_at(wide_ascii("assets\\Corridor.pcm"))
+        assert m.corridor.len() == 456000
+        m.ear = m.corridor.len()-1
+        m.hall = 0.6
+        mix_block(mut m,1.0)
+        assert m.ear == 24000+239
+        assert m.pcm[414] != 0 || m.pcm[415] != 0
+    }
+}
+
+
+test "station visitors stay in corridors through stops and passes" {
+    for tick in 0..150 {
+        let people = visitor_order(foot_traffic(tick.to_f64()*1.5))
+        assert people.len() == 63
+        for i in 0..people.len() {
+            let p = people[i]
+            if i > 0 { assert p.y >= people[i-1].y }
+            assert room_at(p.x,p.y) == 99
+        }
+    }
+}
+
+
+test "station people keep their place and identity as parties pass" {
+    let people = foot_traffic(0.0)
+    for frame in 1..1201 {
+        let t = frame.to_f64()/20.0
+        let next = step_visitors(people,t,0.05)
+        assert next.len() == people.len()
+        for i in 0..people.len() {
+            let p = people[i]
+            let q = next[i]
+            assert p.id == q.id
+            for j in 0..i {
+                assert std.f64.hypot(q.x-next[j].x,q.y-next[j].y) > 7.0
+            }
+            let d = std.f64.hypot(p.x-q.x,p.y-q.y)
+            assert d <= 1.201
+            if promenade(p.id/4,t).pace == 0.0 && promenade(p.id/4,t-0.05).pace == 0.0 {
+                assert d == 0.0
+            }
+            assert room_at(q.x,q.y) == 99
+        }
+        people = move next
+    }
+}
+
+
+test "station visitors face along the corridor in both directions" {
+    for tick in 0..90 {
+        let t = tick.to_f64()
+        for p in foot_traffic(t) {
+            let a = promenade(p.id/4,t)
+            if a.pace == 0.0 { continue }
+            if a.vertical { assert p.face_y == a.direction }
+            else { assert p.face_y == 0.0 && p.face == a.direction }
+        }
+    }
+}

@@ -45,6 +45,8 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>,name: u6
     let landing_x: f64 = 0.0
     let landing_y: f64 = 0.0
     let map = run.map.clone()
+    let signs_ready = false
+    let deck_ready = false
     let bag = run.bag.clone()
     let departure = last
     let world = run.world
@@ -149,7 +151,8 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>,name: u6
             if pause == .Paused {
                 if !was_paused && output.device != 0 { let _ = Wave.pause(output.device) }
                 was_paused = true
-                if map.active { star_chart(map,group,saved,w,h,full) }
+                if docked(map) { station_view(map.deck,w,h,mx,my,false) }
+                else if map.active { star_chart(map,group,saved,w,h,full) }
                 else { draw(w,h,x,y,zoom,blocks,group,shots,time,birds,cached,full) }
                 dim_scene(w,h)
                 let _ = present(full,w,h,mx,my,pause)
@@ -227,6 +230,34 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>,name: u6
             let _ = present(full,w,h,mx,my,pause)
             continue
         }
+        if docked(map) {
+            started += frame_ticks
+            if !deck_ready {
+                if !signs_ready { signs_ready = station_letters() }
+                audio.corridor = load_words("assets\\Corridor.pcm")
+                deck_ready = station_images() && signs_ready
+                if !deck_ready {
+                    profile_warning("Station graphics unavailable. Check the Meridian and Aegis files in the assets folder.")
+                    recenter(mut map,world)
+                    continue
+                }
+            }
+            let target = hovered_control(full,w,h,mx,my) == .None && std.f64.abs(mx) < w && std.f64.abs(my) < h && Win.foreground() == window
+            let leaving = station_input(mut map,drag,w,h,mx,my,wheel,dt)
+            drag.fire = false
+            drag.moved = false
+            movement_pointer(mut pointer_hidden,target && !leaving)
+            if leaving {
+                departure = last
+                continue
+            }
+            audio.hall = if map.deck.inside { 0.022 } else { chatter_gain(map.deck.zoom) }
+            playback(mut output,mut audio,1.0)
+            audio.hall = 0.0
+            station_view(map.deck,w,h,mx,my,target)
+            let _ = present(full,w,h,mx,my,pause)
+            continue
+        }
         if !map.active && wheel > 0.0 && wheel < 1.0 && zoom*wheel <= min_zoom() {
             movement_pointer(mut pointer_hidden,false)
             recenter(mut map,world)
@@ -235,6 +266,7 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>,name: u6
             audio.fire.clear()
         }
         if map.active && (wheel >= 0.0 || map.origin != map.destination) {
+            if !signs_ready { signs_ready = station_letters() }
             let selected = map.destination
             if map.origin != map.destination {
                 drag.fire = false
@@ -257,8 +289,15 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>,name: u6
                     continue
                 }
             }
+            if selected >= world_count() {
+                dock_at(mut map,selected)
+                continue
+            }
+            let returning = map.origin >= world_count()
             map.active = false
-            if selected != world {
+            map.origin = selected
+            map.destination = selected
+            if returning || selected != world {
                 blocks = district(selected,seed)
                 on_porch = false
                 travel_to(mut group,mut saved,selected,blocks,mut rng)

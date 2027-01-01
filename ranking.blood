@@ -91,7 +91,11 @@ priv fn load_scores() -> Vec<ResultRow> needs { Win } {
 }
 
 priv fn load_words(file: str) -> Vec<u64> needs { Win } {
-    let handle = Win.file(sibling_path(file),0x80000000,1,0,3,128,0)
+    load_words_at(sibling_path(file))
+}
+
+priv fn load_words_at(path: [u16]) -> Vec<u64> needs { Win } {
+    let handle = Win.file(path,0x80000000,1,0,3,128,0)
     // Only a missing file starts an empty roster. Reject unreadable data.
     let invalid: Vec<u64> = [0]
     if handle == -1 {

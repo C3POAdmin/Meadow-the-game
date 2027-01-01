@@ -19,6 +19,7 @@ priv fn armour_bonus(world: u64) -> u64 {
 priv fn population(world: u64) -> u64 { 72+world }
 
 priv fn world_name(id: u64) -> str {
+    if id >= world_count() { return "MERIDIAN" }
     match id {
         0 => "MEADOW", 1 => "CINDER", 2 => "TIDAL", 3 => "SIROCCO", 4 => "VESPRA",
         5 => "FROST", 6 => "BRIAR", 7 => "COPPER", 8 => "CORAL",
@@ -30,6 +31,7 @@ priv fn world_name(id: u64) -> str {
 }
 
 priv fn hue(id: u64) -> u32 {
+    if id >= world_count() { return 0x66ffc3 }
     match id {
         0 => 0x47fa97, 1 => 0xff4941, 2 => 0x35beff, 3 => 0xff992e, 4 => 0xc378ff,
         5 => 0xb3faff, 6 => 0x9ddd46, 7 => 0xff9865, 8 => 0xff7796,

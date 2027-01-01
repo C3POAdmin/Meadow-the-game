@@ -1,0 +1,181 @@
+namespace meadow
+
+priv fn deck_limit() -> f64 { 18.0 }
+
+priv fn chatter_gain(z: f64) -> f64 {
+    0.052+0.69*(z-1.0)/(z+4.0)
+}
+
+// CC0 joedeshon, adult_crowd_ambiance_02, https://freesound.org/people/joedeshon/sounds/261469/
+// Two stereo frames per word, 24 kHz. Crossfade the last two seconds into the head.
+priv fn hall_channel(word: u64,k: u64) -> f64 {
+    let s = ((word >> (k*16)) & 65535).to_f64()
+    if s >= 32768.0 { s-65536.0 } else { s }
+}
+
+priv fn hall_block(mut m: Mixer) {
+    let n = m.corridor.len()
+    if n <= 48000 {
+        for j in 0..960 { m.pcm[j] = 0 }
+        return
+    }
+    for j in 0..240 {
+        m.volume += (m.hall-m.volume)*0.0007
+        let a = m.corridor[m.ear]
+        let tail = m.ear+24000 >= n
+        let offset = if tail { m.ear+24000-n } else { 0 }
+        let blend = offset.to_f64()/24000.0
+        let out_gain = std.f64.sqrt(1.0-blend)
+        let in_gain = std.f64.sqrt(blend)
+        for k in 0..4 {
+            let sample = hall_channel(a,k)*out_gain+hall_channel(m.corridor[offset],k)*in_gain
+            m.pcm[4*j+k] = (sample*m.volume).to_i16()
+        }
+        m.ear += 1
+        if m.ear == n { m.ear = 24000 }
+    }
+}
+
+@derive(Copy) priv struct Party {
+    priv x: f64,priv y: f64,priv vertical: bool,priv direction: f64,priv pace: f64,priv distance: f64
+}
+
+// A stop lies opposite each shop door. Two long galleries and three connecting aisles.
+priv fn promenade(i: u64,t: f64) -> Party {
+    let vertical = i >= 12
+    let legs: u64 = if vertical { 2 } else { 3 }
+    let lane = if vertical { (i-12)/3 } else { i/6 }
+    let slot = if vertical { (i-12)%3 } else { i%6 }
+    let span = if vertical { 283.0 } else { 373.0 }
+    let walk = span/(11.0+(hash(i.to_u32(),77)%5).to_f64())
+    let wait = 7.0+(hash(i.to_u32(),43)%12).to_f64()
+    let period = walk+wait
+    let time = t+slot.to_f64()*period+((i*17)%29).to_f64()
+    let step = (time/period).to_u64()
+    let u = clamp(time-period*step.to_f64()-wait,0.0,walk)
+    let leg = step%(2*legs)
+    let dir = if leg < legs { 1.0 } else { -1.0 }
+    let start = if leg < legs { leg } else { 2*legs-leg }
+    // Ease into and out of each stop over two seconds at either end.
+    let ramp = std.f64.min(u,walk-u)
+    let eased = if ramp >= 2.0 { u-1.0 }
+        else if u < 2.0 { u*u*0.25 } else { walk-2.0-ramp*ramp*0.25 }
+    let progress = eased/(walk-2.0)
+    let d = span*(start.to_f64()+dir*progress)
+    // Reserve a distinct spot along each storefront for each party.
+    let berth = (slot.to_f64()-if vertical { 1.0 } else { 2.5 })*36.0
+    let xs = [475.0f64,837.0,1198.0]
+    Party { x: if vertical { xs[lane] } else { 276.0+d+berth },
+        y: if vertical { 177.0+d+berth } else { 317.0+lane.to_f64()*283.0 },
+        pace: clamp(ramp*0.5,0.0,1.0),vertical: vertical,direction: dir,
+        distance: span*(step.to_f64()+progress) }
+}
+
+priv fn passing(a: Party,b: Party) -> f64 {
+    clamp((90.0-std.f64.hypot(a.x-b.x,a.y-b.y))/52.0,0.0,1.0)
+}
+
+
+@derive(Copy) priv struct Visitor {
+    priv x: f64,priv y: f64,priv face: f64,priv face_y: f64,priv stride: f64,priv id: u64
+}
+
+priv fn foot_traffic(t: f64) -> Vec<Visitor> { step_visitors([],t,0.0) }
+
+priv fn step_visitors(previous: [Visitor],t: f64,dt: f64) -> Vec<Visitor> {
+    let groups: Vec<Party> = []
+    for i in 0..21 { groups.push(promenade(i,t)) }
+    let people: Vec<Visitor> = []
+    for i in 0..groups.len() {
+        let a = groups[i]
+        let file = 0.0
+        // Keep the storefront side for resting parties and walk around them.
+        let wall = if i < 6 || (i >= 12 && i < 15) { -1.0 } else { 1.0 }
+        let lane_side = a.direction
+        for j in 0..groups.len() {
+            if i == j { continue }
+            let proximity = passing(a,groups[j])
+            file = std.f64.max(file,proximity)
+            if groups[j].pace == 0.0 && proximity > 0.0 {
+                lane_side = -wall
+            }
+        }
+        file = file*a.pace
+        let count = 2+(i*7+2)%3
+        for k in 0..count {
+            let side = if k%2 == 0 { -1.0 } else { 1.0 }
+            let index = people.len()
+            if a.pace == 0.0 && index < previous.len() && promenade(i,t-dt).pace == 0.0 {
+                people.push(previous[index])
+                continue
+            }
+            let lane = side*6.0*(1.0-file)+file*10.0*lane_side
+            let rank = k.to_f64()-0.5*(count-1).to_f64()
+            let along = ((k/2).to_f64()*16.0-5.0+side*2.7)*(1.0-file)+rank*15.0*file
+            let lateral = lane+(1.0-a.pace)*wall*7.0
+            let dx = if a.vertical { -lateral } else { along }
+            let dy = if a.vertical { along } else { lateral }
+            let face = if a.pace == 0.0 {
+                if dx > 0.0 { -1.0 } else { 1.0 }
+            } else if a.vertical { 1.0 } else { a.direction }
+            people.push(Visitor { x: a.x+dx,y: a.y+dy,
+                face: face,face_y: if a.vertical && a.pace > 0.0 { a.direction } else { 0.0 },stride: a.pace*std.f64.sin(a.distance*0.5+k.to_f64()*1.7),id: i*4+k })
+        }
+    }
+    // Resolve the next walking step rather than the distant goal. Alternate
+    // spacing and speed limits so that a newcomer cannot step through a queue.
+    limit_walk(mut people,previous,dt)
+    for _ in 0..5 {
+        for i in 0..people.len() {
+            for j in 0..i {
+                let dx = people[i].x-people[j].x
+                let dy = people[i].y-people[j].y
+                if std.f64.abs(dx) > 12.0 || std.f64.abs(dy) > 12.0 { continue }
+                let d = std.f64.max(0.01,std.f64.hypot(dx,dy))
+                let gap = if previous.is_empty() { 12.0 } else { 10.0 }
+                if d >= gap { continue }
+                let a = groups[people[i].id/4].pace > 0.0
+                let b = groups[people[j].id/4].pace > 0.0
+                let f = (gap-d)/d*if a && b { 0.5 } else { 1.0 }
+                if a {
+                    people[i].x += dx*f
+                    people[i].y += dy*f
+                }
+                if b {
+                    people[j].x -= dx*f
+                    people[j].y -= dy*f
+                }
+            }
+        }
+        limit_walk(mut people,previous,dt)
+    }
+    people
+}
+
+priv fn limit_walk(mut people: [Visitor],previous: [Visitor],dt: f64) {
+    // Bound actual displacement even when a passage opens or a formation changes.
+    for i in 0..previous.len() {
+        let p = previous[i]
+        let dx = people[i].x-p.x
+        let dy = people[i].y-p.y
+        let d = std.f64.hypot(dx,dy)
+        if d > 24.0*dt {
+            people[i].x = p.x+dx*(24.0*dt/d)
+            people[i].y = p.y+dy*(24.0*dt/d)
+        }
+    }
+}
+
+// Sort a drawing copy only. Simulation slots always belong to the same visitor.
+priv fn visitor_order(move people: Vec<Visitor>) -> Vec<Visitor> {
+    for i in 1..people.len() {
+        let p = people[i]
+        let j = i
+        while j > 0 && people[j-1].y > p.y {
+            people[j] = people[j-1]
+            j -= 1
+        }
+        people[j] = p
+    }
+    people
+}

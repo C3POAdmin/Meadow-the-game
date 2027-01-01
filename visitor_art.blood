@@ -1,0 +1,165 @@
+namespace meadow
+
+// Filtered suit panels, with a broad overhead key and a cool reflected rim.
+priv fn suit_atlas() needs { Gl } {
+    let tex = Vec.filled<u8>(256*256*4,0)
+    for j in 0..256 {
+        for i in 0..256 {
+            let x = (i.to_f64()-127.5)/119.0
+            let y = (j.to_f64()-127.5)/119.0
+            let z = std.f64.sqrt(std.f64.max(0.0,1.0-x*x-y*y))
+            let rim = clamp(1.0-4.0*z,0.0,1.0)
+            let light = clamp(0.25+0.52*z+0.36*y-0.29*x+0.5*rim,0.0,1.0)
+            let q = 4*(j*256+i)
+            tex[q] = (245.0*light).to_u8()
+            tex[q+1] = (251.0*light).to_u8()
+            tex[q+2] = (255.0*light).to_u8()
+            tex[q+3] = if z > 0.0 { 255 } else { 0 }
+        }
+    }
+    square_texture(93,256,move tex)
+}
+
+priv fn panel_part(x: f64,y: f64,w: f64,h: f64,c: u32) needs { Gl } {
+    paint(c)
+    patch(x-w,y-h,w*2.0,h*2.0,0.0,0.0,1.0,1.0)
+}
+
+priv fn visitor(p: Visitor,t: f64) needs { Gl } {
+    let suits = [0xff773eu32,0x62e5f9,0xe7e3cb,0xb699ff,0xffc34a,0x66efa7,0xfa5977]
+    let hair = [0x402725u32,0x1d1b2c,0xffd481,0xe7713c,0xb6c7de,0x76432b]
+    let skin = [0xf3ac7au32,0x914f37,0xeac4a1,0xb97751]
+    let seed = hash(p.id.to_u32(),363).to_u64()
+    let c = suits[(p.id/4)%7]
+    let h = hair[(seed/13)%6]
+    let f = skin[(seed/7)%4]
+    let ink: u32 = 0x152432
+    let steel: u32 = 0x607888
+    let s = p.stride
+    let y = -10.4-0.45*std.f64.abs(s)+0.15*std.f64.sin(t*2.7+p.id.to_f64())
+    panel_part(-0.8,0.0,7.5,2.5,0x99000811)
+    if p.face_y != 0.0 {
+        let front = p.face_y > 0.0
+        for side in [-1.0f64,1.0] {
+            let step = side*s*p.face_y
+            let x = side*1.48
+            panel_part(x,y+4.5,1.5,3.1,ink)
+            panel_part(x,y+4.3+step,1.22,2.2,c)
+            panel_part(x,-3.1+step,1.32,2.55,steel)
+            panel_part(x,-0.8+step,1.56,1.24,ink)
+            panel_part(x,-1.2+step,1.08,0.56,if front { steel } else { c })
+            let arm = side*3.59
+            panel_part(arm,y+0.4,1.31,3.1,ink)
+            panel_part(arm,y-1.85,1.68,1.85,c)
+            panel_part(arm,y-2.3,1.1,0.31,0xe9ffff)
+            panel_part(arm,y+1.4-step,1.24,1.75,c)
+            panel_part(arm,y+3.0-step,1.11,1.2,ink)
+        }
+        panel_part(0.0,y,3.72,4.5,ink)
+        panel_part(0.0,y-1.0,3.42,3.56,c)
+        if front {
+            panel_part(0.0,y-1.66,2.61,1.49,steel)
+            panel_part(0.0,y-1.95,1.64,0.36,0xafffff)
+            panel_part(0.0,y+2.45,1.1,0.64,steel)
+        } else {
+            panel_part(0.0,y-0.5,2.84,3.91,ink)
+            panel_part(0.0,y-0.6,2.35,3.41,steel)
+            for j in 0..3 { panel_part(0.0,y-1.7+j.to_f64(),1.55,0.29,if j == 0 { 0x68ffff } else { ink }) }
+        }
+        panel_part(0.0,y-4.1,2.96,1.39,steel)
+        if seed%3 == 0 {
+            panel_part(0.0,y-6.55,3.46,3.49,c)
+            if front {
+                panel_part(0.0,y-6.47,3.22,2.55,ink)
+                panel_part(0.0,y-6.61,2.84,1.9,0x317b9e)
+                panel_part(0.0,y-7.3,2.24,0.42,0xafffff)
+            } else {
+                panel_part(0.0,y-5.72,2.44,1.2,steel)
+                panel_part(0.0,y-5.78,1.61,0.39,ink)
+            }
+        } else {
+            panel_part(0.0,y-6.41,2.55,2.86,f)
+            if front {
+                for x in [-1.0f64,1.0] { panel_part(x,y-6.62,0.37,0.29,ink) }
+                panel_part(0.0,y-5.32,0.69,0.16,0x652e29)
+                panel_part(0.0,y-8.38,2.83,1.48,h)
+            } else {
+                panel_part(0.0,y-6.92,2.84,3.03,h)
+                if seed%5 == 1 { panel_part(0.0,y-7.55,1.62,1.67,h) }
+            }
+        }
+        for x in [-1.0f64,1.0] {
+            panel_part(x*2.55,y-6.4,0.69,1.07,ink)
+            panel_part(x*2.61,y-6.54,0.34,0.55,0x93ffff)
+        }
+        return
+    }
+    for side in [-1.0f64,1.0] {
+        let knee = side*(0.95+s*1.2)
+        let foot = side*(1.25+s*2.3)
+        let lift = std.f64.max(0.0,-side*s)
+        panel_part(knee,y+4.2,1.45,3.1,ink)
+        panel_part(knee+0.3,y+4.3,1.13,2.25,c)
+        panel_part((foot+knee)*0.5,-4.0-lift,1.22,1.62,ink)
+        panel_part(foot,-2.9-lift,1.27,2.52,ink)
+        panel_part(foot,-3.1-lift,1.0,1.6,steel)
+        panel_part(foot+0.44,-0.65-lift,1.9,0.93,ink)
+        panel_part(foot+0.99,-0.97-lift,0.96,0.52,steel)
+    }
+    panel_part(-2.65,y-1.0,1.8,3.9,ink)
+    panel_part(-3.3,y-1.35,0.88,2.98,steel)
+    panel_part(-3.45,y-2.75,0.62,0.49,0x68ffff)
+    panel_part(2.25+s*1.9,y+1.0,1.21,2.8,ink)
+    panel_part(0.0,y,3.27,4.63,ink)
+    panel_part(0.0,y-1.15,3.35,3.61,c)
+    panel_part(1.1,y-1.75,2.0,1.47,steel)
+    panel_part(1.72,y-1.9,1.07,0.32,0xafffff)
+    panel_part(0.0,y+2.0,2.9,0.91,ink)
+    panel_part(1.1,y+2.0,0.93,0.6,0xbed3d8)
+    panel_part(-1.7-s,y+0.2,1.45,2.7,ink)
+    panel_part(-1.96,y-1.67,1.81,1.91,c)
+    panel_part(-2.2,y-2.45,1.05,0.38,0xe9ffff)
+    panel_part(-1.52-1.7*s,y+1.63,1.18,1.78,c)
+    panel_part(-1.18-2.05*s,y+3.0,1.03,1.21,ink)
+    panel_part(0.0,y-4.25,2.8,1.45,steel)
+    if seed%3 == 0 {
+        panel_part(0.0,y-6.55,3.39,3.48,c)
+        panel_part(0.64,y-6.4,2.94,2.52,ink)
+        panel_part(1.02,y-6.65,2.41,1.8,0x317b9e)
+        panel_part(1.22,y-7.32,1.9,0.46,0xafffff)
+        panel_part(-2.17,y-6.55,1.04,1.28,steel)
+        panel_part(-2.25,y-6.8,0.58,0.6,0x72ffff)
+    } else {
+        panel_part(0.42,y-6.41,2.52,2.86,f)
+        panel_part(2.61,y-6.06,0.56,0.53,f)
+        panel_part(1.89,y-6.73,0.42,0.28,ink)
+        panel_part(1.86,y-5.21,0.48,0.13,0x652e29)
+        panel_part(-0.11,y-7.99,2.85,1.82,h)
+        panel_part(-1.67,y-7.01,1.21,2.11,h)
+        panel_part(-0.88,y-6.22,0.58,0.74,f)
+        if seed%5 == 1 { panel_part(-2.72,y-8.1,1.42,1.5,h) }
+        panel_part(-1.16,y-6.4,0.49,0.61,ink)
+        panel_part(-1.15,y-6.55,0.25,0.31,0x93ffff)
+    }
+}
+
+priv fn visitors(deck: Deck,w: f64,h: f64,scale: f64) needs { Gl } {
+    let people = visitor_order(if deck.people.is_empty() { foot_traffic(deck.clock) } else { deck.people.clone() })
+    Gl.enable(0x0de1)
+    Gl.bind(0x0de1,93)
+    for p in people {
+        if std.f64.abs(p.x-deck.x) > w/scale+9.0 || std.f64.abs(p.y-deck.y) > h/scale+22.0 { continue }
+        Gl.reset()
+        Gl.translate(w+(p.x-deck.x)*scale,h+(p.y-deck.y)*scale,0.0)
+        let z = scale*(0.91+(p.id%5).to_f64()*0.031)
+        Gl.scale(p.face*z,z,1.0)
+        Gl.begin(7)
+        visitor(p,deck.clock)
+        Gl.end()
+    }
+    Gl.disable(0x0de1)
+    Gl.reset()
+    Gl.translate(w,h,0.0)
+    Gl.scale(scale,scale,1.0)
+    Gl.translate(-deck.x,-deck.y,0.0)
+}

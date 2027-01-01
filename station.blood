@@ -1,0 +1,182 @@
+namespace meadow
+
+// The three dock markers are approaches to one station, not additional planets.
+priv fn dock_world(port: u64) -> u64 { world_count()-5+port*2 }
+
+priv fn station_routes(seed: u64) -> Vec<Node> {
+    let nodes = galaxy(seed)
+    for port in 0..3 {
+        let id = nodes.len()
+        let parent = dock_world(port)
+        let a = nodes[parent]
+        let factor = 1580.0/std.f64.hypot(a.x,a.y)
+        nodes.push(Node { x: a.x*factor,y: a.y*factor,links: 1 << parent,degree: 1 })
+        nodes[parent].links |= 1 << id
+        nodes[parent].degree += 1
+    }
+    nodes
+}
+
+priv struct Deck {
+    priv zoom: f64
+    priv x: f64
+    priv y: f64
+    priv inside: bool
+    priv down: bool
+    priv dragged: bool
+    priv start_x: f64
+    priv start_y: f64
+    priv anchor_x: f64
+    priv anchor_y: f64
+    priv clock: f64
+    priv people: Vec<Visitor>
+}
+
+priv fn new_deck() -> Deck {
+    Deck { people: [],zoom: 1.0,x: 836.0,y: 470.5,inside: false,down: false,dragged: false,
+        start_x: 0.0,start_y: 0.0,anchor_x: 0.0,anchor_y: 0.0,clock: 0.0 }
+}
+
+@derive(Copy) priv struct Facility {
+    priv x: f64,priv y: f64,priv rx: f64,priv ry: f64
+}
+
+priv fn room(id: u64) -> Facility {
+    let xs = [276.0f64,657.0,1020.0,1398.0]
+    let ys = [177.0f64,458.0,742.0]
+    let col = id%4
+    Facility { x: xs[col],y: ys[id/4],rx: if col == 0 || col == 3 { 177.0 } else { 159.0 },ry: 116.0 }
+}
+
+priv fn facility(id: u64) -> (str,str) {
+    match id {
+        0 => ("Canopy","Hydroponics"),
+        1 => ("Helix Clinic","Health & recovery"),
+        2 => ("Aegis","Shield repair"),
+        3 => ("Iron Atlas","Weapons & armour"),
+        4 => ("The Galley","Restaurant"),
+        5 => ("Operations","Flight control"),
+        6 => ("Low Orbit","Bar & information"),
+        7 => ("Starboard","Crew recruitment"),
+        8 => ("High Gravity","Gym & training"),
+        9 => ("Drift House","Crew quarters"),
+        10 => ("Portside","Freight & supplies"),
+        _ => ("Shuttle Bay","Docking services")
+    }
+}
+
+priv fn room_at(x: f64,y: f64) -> u64 {
+    for i in 0..12 {
+        let r = room(i)
+        let u = r.rx-std.f64.abs(x-r.x)
+        let v = r.ry-std.f64.abs(y-r.y)
+        if u >= 0.0 && v >= 0.0 && u+v >= 29.0 { return i }
+    }
+    99
+}
+
+priv fn deck_hit(deck: Deck,x: f64,y: f64,scale: f64) -> u64 {
+    room_at(deck.x+x/(scale*deck.zoom),deck.y+y/(scale*deck.zoom))
+}
+
+priv fn zoom_deck(mut deck: Deck,wheel: f64,x: f64,y: f64) {
+    let next = clamp(deck.zoom*wheel,1.0,deck_limit())
+    deck.x += x*(1.0/deck.zoom-1.0/next)
+    deck.y += y*(1.0/deck.zoom-1.0/next)
+    deck.zoom = next
+}
+
+priv fn deck_scale(w: f64,h: f64) -> f64 { std.f64.min(w/862.0,h/578.0) }
+
+priv fn docked(map: Chart) -> bool { !map.active && map.origin >= world_count() }
+
+priv fn station_input(mut map: Chart,drag: Drag,w: f64,h: f64,mx: f64,my: f64,wheel: f64,dt: f64) -> bool {
+    let scale = deck_scale(w,h)
+    let deck = map.deck.clone()
+    deck.clock += dt
+    let x = mx/scale
+    let y = my/scale
+    let bottom = (h-my)/scale
+    let top = (h+my)/scale
+    if drag.fire {
+        deck.down = true
+        deck.dragged = false
+        deck.start_x = (drag.x.to_f64()-w)/scale
+        deck.start_y = (drag.y.to_f64()-h)/scale
+        deck.anchor_x = deck.x
+        deck.anchor_y = deck.y
+    }
+    if deck.down {
+        let dx = x-deck.start_x
+        let dy = y-deck.start_y
+        if std.f64.hypot(dx,dy) > 5.0 { deck.dragged = true }
+        if deck.dragged && !deck.inside {
+            deck.x = deck.anchor_x-dx/deck.zoom
+            deck.y = deck.anchor_y-dy/deck.zoom
+        }
+        if !drag.left {
+            deck.down = false
+            if !deck.dragged {
+                if deck.inside {
+                    if bottom <= 90.0 && std.f64.abs(x) < 175.0 { deck.inside = false }
+                } else if bottom <= 90.0 {
+                    for port in 0..3 {
+                        if std.f64.abs(x-landing_pad(port)) < 100.0 {
+                            recenter(mut map,world_count()+port)
+                            map.deck = new_deck()
+                            return depart(mut map,dock_world(port))
+                        }
+                    }
+                } else if top > 84.0 && deck_hit(deck,mx,my,scale) == 2 { deck.inside = true }
+            }
+        }
+    } else if !deck.inside && wheel != 1.0 {
+        if wheel <= 0.0 {
+            deck.zoom = 1.0
+            deck.x = 836.0
+            deck.y = 470.5
+        }
+        else { zoom_deck(mut deck,wheel,x,y) }
+    }
+    deck.x = clamp(deck.x,0.0,1672.0)
+    deck.y = clamp(deck.y,0.0,941.0)
+    if !deck.down { deck.dragged = false }
+    deck.people = step_visitors(deck.people,deck.clock,dt)
+    map.deck = move deck
+    false
+}
+
+priv fn landing_pad(i: u64) -> f64 { 282.0+i.to_f64()*225.0 }
+priv fn dock_marker(x: f64,y: f64,z: f64,local: bool,radial: f64) needs { Gl } {
+    let c: u32 = if local { 0x85ffd0 } else { 0x589b84 }
+    let r = std.f64.max(8.0,29.0*z)
+    disc(x,y,r*1.1,0x061715,1.0,5)
+    disc(x,y,r,c,1.0,6)
+    disc(x,y,r*0.77,c,0.8,6)
+    for i in 0..3 {
+        let angle = i.to_f64()*2.0943951-1.5707963
+        let a = x+std.f64.cos(angle)*r*0.9
+        let b = y+std.f64.sin(angle)*r*0.9
+        limb(x,y,a,b,r*0.064,c)
+        disc(a,b,r*0.17,c,1.0,5)
+    }
+    disc(x,y,r*0.33,c,1.0,5)
+    disc(x,y,r*0.16,0xffffff,1.0,5)
+    station_text(38,x+radial*48.0,y+r+13.0,if z > 0.4 { 17.0 } else { 12.0 },c)
+}
+
+priv fn dock_at(mut map: Chart,id: u64) {
+    recenter(mut map,id)
+    map.active = false
+    map.deck = new_deck()
+}
+
+// Local preview entry point. Use the normal guest session, including outbound travel.
+priv fn station_preview(window: u64,mut full: bool) needs { Win,Gl,Wave } {
+    let .Some(run) = open_run([],Win.ticks().to_u64()) else { return }
+    run.world = dock_world(2)
+    run.visited[run.world] = true
+    dock_at(mut run.map,world_count()+2)
+    let board: Vec<ResultRow> = []
+    let _ = play_round(window,mut full,mut board,0,mut run)
+}

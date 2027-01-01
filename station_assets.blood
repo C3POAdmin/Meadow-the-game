@@ -1,0 +1,129 @@
+namespace meadow
+
+// GDI+ supplies top-down BGRA. Preserve the native pixels and build the same
+// filtered levels as the world textures, with room for a one-pixel gutter.
+priv fn station_bitmap(file: str,id: u32) -> bool needs { Win, Gl } {
+    let bitmap: u64 = 0
+    if Win.image_open(sibling_path(file),mut bitmap) != 0 {
+        if Win.image_open(wide_ascii(file),mut bitmap) != 0 { return false }
+    }
+    defer { let _ = Win.image_close(bitmap) }
+    let area: Vec<i32> = [0,0,1672,941]
+    let bits = Vec.filled<u64>(4,0)
+    if Win.image_lock(bitmap,area,1,0x26200a,mut bits) != 0 { return false }
+    defer { let _ = Win.image_unlock(bitmap,mut bits) }
+    if bits[2] == 0 || (bits[1] & 0xffffffff) != 6688 { return false }
+    let src = Vec.filled<u8>(1672*941*4,0)
+    Win.image_copy(mut src,bits[2],1672*941*4)
+    let rgba = Vec.filled<u8>(2048*2048*4,0)
+    for j in 0..941 {
+        for i in 0..1672 {
+            let from = 4*(j*1672+i)
+            let to = 4*((940-j)*2048+i)
+            rgba[to] = src[from+2]
+            rgba[to+1] = src[from+1]
+            rgba[to+2] = src[from]
+            rgba[to+3] = 255
+        }
+    }
+    square_texture(id,2048,move rgba)
+    true
+}
+
+priv fn station_images() -> bool needs { Win, Gl } {
+    suit_atlas()
+    let token: u64 = 0
+    let config: Vec<u64> = [1,0,0]
+    if Win.image_start(mut token,config,0) != 0 { return false }
+    defer { Win.image_stop(token) }
+    station_bitmap("assets\\Meridian.png",90) && station_bitmap("assets\\Aegis.png",91)
+}
+
+priv fn station_caption(i: u64) -> str {
+    if i < 24 {
+        let (place,service) = facility(i/2)
+        return if i%2 == 0 { place } else { service }
+    }
+    match i {
+        24 => "MERIDIAN", 25 => "ORBITAL STATION    /    DECK 01",
+        26 => "Station directory", 27 => "Point to a facility",
+        28 => "Drag to pan     /     Scroll to zoom", 29 => "Click to enter",
+        30 => "DEPART FOR", 31 => "Flux", 32 => "Void", 33 => "Zenith",
+        34 => "Return to deck", 35 => "AEGIS    /    SHIELD REPAIR",
+        36 => "Directory only", 37 => "OPEN", 38 => "Meridian Station",
+        39 => "Shield repair open", _ => ""
+    }
+}
+
+// Two columns of antialiased Segoe UI at high resolution.
+priv fn station_letters() -> bool needs { Win, Gl } {
+    let dc = Win.memory_dc(Gl.dc())
+    if dc == 0 { return false }
+    defer { let _ = Win.delete_dc(dc) }
+    let bmp = Win.bitmap(Gl.dc(),2048,2048)
+    if bmp == 0 { return false }
+    defer { let _ = Win.delete_object(bmp) }
+    let font = Win.font(-56,0,0,0,600,0,0,0,1,0,0,4,0,c"Segoe UI")
+    if font == 0 { return false }
+    defer { let _ = Win.delete_object(font) }
+    let old_font = Win.select(dc,font)
+    let old_bitmap = Win.select(dc,bmp)
+    let _ = Win.fill_dc(dc,0,0,2048,2048,0xff0062)
+    for i in 0..40 {
+        let x = (i%2).to_i32()*1024
+        let y = (i/2).to_i32()*100
+        let rect: Vec<i32> = [x,y,x+1024,y+100]
+        let _ = Win.smooth_text(dc,wide_ascii(station_caption(i)),-1,mut rect,0x825)
+    }
+    // The final strip holds printable capital letters for dynamic chart labels.
+    let small = Win.font(-34,0,0,0,600,0,0,0,1,0,0,4,0,c"Consolas")
+    if small != 0 {
+        let _ = Win.select(dc,small)
+        for i in 0..64 {
+            let x = i.to_i32()*32
+            let rect: Vec<i32> = [x,2000,x+32,2048]
+            let glyph_text: Vec<u16> = [(i+32).to_u16(),0]
+            let _ = Win.smooth_text(dc,glyph_text,1,mut rect,0x825)
+        }
+        let _ = Win.select(dc,font)
+        let _ = Win.delete_object(small)
+    }
+    let _ = Win.select(dc,old_bitmap)
+    let _ = Win.select(dc,old_font)
+    let info: Vec<u32> = [40,2048,2048,0x200001,0,0,0,0,0,0]
+    let pixels = Vec.filled<u8>(2048*2048*4,255)
+    if Win.dib(dc,bmp,0,2048,mut pixels,mut info,0) != 2048 { return false }
+    for i in 0..(2048*2048) {
+        pixels[4*i+3] = 255-pixels[4*i]
+        for k in 0..3 { pixels[4*i+k] = 255 }
+    }
+    square_texture(92,2048,move pixels)
+    true
+}
+
+priv fn station_text(i: u64,x: f64,y: f64,size: f64,tint: u32) needs { Gl } {
+    let s = size/56.0
+    Gl.enable(0x0de1)
+    Gl.bind(0x0de1,92)
+    Gl.begin(7)
+    paint(tint)
+    patch(x-512.0*s,y-50.0*s,1024.0*s,100.0*s,(i%2).to_f64()*0.5,1.0-(i/2+1).to_f64()*100.0/2048.0,0.5,100.0/2048.0)
+    Gl.end()
+    Gl.disable(0x0de1)
+}
+
+priv fn chart_text(text: str,x: f64,y: f64,size: f64,color: u32) needs { Gl } {
+    let step = size*6.0
+    let left = x-text.len().to_f64()*step*0.5
+    Gl.enable(0x0de1)
+    Gl.bind(0x0de1,92)
+    Gl.begin(7)
+    paint(color)
+    for i in 0..text.len() {
+        let c = text.byte(i)
+        if c <= 32 || c > 95 { continue }
+        patch(left+i.to_f64()*step-1.6*size,y-3.4*size,9.2*size,13.8*size,(c.to_f64()-32.0)/64.0,0.0,1.0/64.0,48.0/2048.0)
+    }
+    Gl.end()
+    Gl.disable(0x0de1)
+}
