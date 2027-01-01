@@ -1,0 +1,65 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Meadow" Manufacturer="C3POAdmin" Version="$(var.MeadowVersion)"
+           UpgradeCode="D211E30D-BED3-4165-B21C-0DC3D90AF509"
+           Scope="perUser" InstallerVersion="500" Compressed="yes">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Meadow is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <Icon Id="Castle.ico" SourceFile="assets\Meadow.ico" />
+    <Property Id="ARPPRODUCTICON" Value="Castle.ico" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="UserPrograms" Name="Programs">
+        <Directory Id="MeadowFolder" Name="Meadow">
+          <Component Id="Game" Guid="317E8A0D-7996-4559-9F48-AD738EB8D754">
+            <File Id="MeadowExe" Source="meadow.exe" />
+            <RegistryValue Root="HKCU" Key="Software\C3POAdmin\Meadow" Name="Installed"
+                           Type="integer" Value="1" KeyPath="yes" />
+            <Shortcut Id="DesktopGame" Directory="DesktopFolder" Name="Meadow"
+                      Target="[#MeadowExe]" WorkingDirectory="MeadowFolder" Icon="Castle.ico" />
+            <Shortcut Id="StartGame" Directory="ProgramMenuFolder" Name="Meadow"
+                      Target="[#MeadowExe]" WorkingDirectory="MeadowFolder" Icon="Castle.ico" />
+            <RemoveFolder Id="EmptyGameFolder" On="uninstall" />
+          </Component>
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+    <Feature Id="Meadow" Title="Meadow" Level="1">
+      <ComponentRef Id="Game" />
+    </Feature>
+
+    <UI>
+      <TextStyle Id="Body" FaceName="Segoe UI" Size="9" />
+      <TextStyle Id="Heading" FaceName="Segoe UI" Size="14" Bold="yes" />
+      <Property Id="DefaultUIFont" Value="Body" />
+      <Binary Id="Castle" SourceFile="assets\Meadow.ico" />
+      <Dialog Id="Welcome" Width="340" Height="170" Title="Meadow Setup">
+        <Control Id="Logo" Type="Icon" X="15" Y="16" Width="40" Height="40" IconSize="48" Text="Castle" />
+        <Control Id="Title" Type="Text" X="65" Y="16" Width="260" Height="26" Text="{\Heading}Install Meadow" />
+        <Control Id="Version" Type="Text" X="66" Y="43" Width="250" Height="17" Text="Version [ProductVersion]" />
+        <Control Id="Details" Type="Text" X="18" Y="72" Width="304" Height="48"
+                 Text="Setup will install Meadow for your Windows account and add shortcuts to your desktop and Start menu." />
+        <Control Id="Line" Type="Line" X="0" Y="127" Width="340" Height="1" />
+        <Control Id="Install" Type="PushButton" Default="yes" X="172" Y="137" Width="72" Height="23" Text="Install">
+          <Publish Event="EndDialog" Value="Return" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" Cancel="yes" X="250" Y="137" Width="72" Height="23" Text="Cancel">
+          <Publish Event="EndDialog" Value="Exit" />
+        </Control>
+      </Dialog>
+      <Dialog Id="Complete" Width="340" Height="140" Title="Meadow Setup">
+        <Control Id="Logo" Type="Icon" X="15" Y="16" Width="40" Height="40" IconSize="48" Text="Castle" />
+        <Control Id="Title" Type="Text" X="65" Y="20" Width="260" Height="28" Text="{\Heading}Meadow is installed" />
+        <Control Id="Details" Type="Text" X="18" Y="67" Width="304" Height="30"
+                 Text="Open Meadow from your desktop or Start menu." />
+        <Control Id="Finish" Type="PushButton" Default="yes" Cancel="yes" X="250" Y="107" Width="72" Height="23" Text="Finish">
+          <Publish Event="EndDialog" Value="Return" />
+        </Control>
+      </Dialog>
+      <InstallUISequence>
+        <Show Dialog="Welcome" Before="ExecuteAction" Condition="NOT Installed" />
+        <Show Dialog="Complete" OnExit="success" Condition="NOT Installed" />
+      </InstallUISequence>
+    </UI>
+  </Package>
+</Wix>

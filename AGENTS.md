@@ -29,6 +29,13 @@ For releases only, run these commands from the project root in PowerShell with t
 
 Package meadow.exe. The child shell scopes LINK to this build even on failure. Verify the castle icon before publishing. If the artwork changes, regenerate Meadow.res from Meadow.rc and Meadow.ico in assets using the Windows SDK resource compiler.
 
+Build the per-user installer from the same release executable using WiX 4.0.6. Run from the project root after verifying the icon.
+
+    $version = [regex]::Match((Get-Content package.blood -Raw), 'version: "([0-9.]+)"').Groups[1].Value
+    wix build -arch x64 -d "MeadowVersion=$version" -pdbtype none -o dist\MeadowSetup.msi assets\Meadow.wxs
+
+Publish MeadowSetup.msi alongside meadow.exe. The in-game updater still downloads meadow.exe. Keep the installer UpgradeCode stable and leave Meadow.scores outside Windows Installer ownership.
+
 ## Keep changes maintainable
 
 - Give each rule one owner. Extend that implementation and update callers, tests and docs together.
