@@ -63,4 +63,8 @@ Apply anti-aliasing and smooth subpixel movement to all new artwork by default. 
 
 ## Modular artwork
 
+Use the Level 4 castle in assets/Meadow.svg as the style reference for new icons and illustrations. Start with a clear silhouette, then add smooth outlines, layered shading, small structural details and restrained glow. Keep each design readable at its smallest displayed size and preserve the palette of its world.
+
+The SVG is the castle master. Export transparent 32-bit PNG layers at 16, 20, 24, 32, 40, 48, 64, 96, 128 and 256 pixels into assets/Meadow.ico. Render at 1024 pixels before downsampling. Keep full colour and alpha. Rebuild assets/Meadow.res as described above and check the 256-pixel splash layer against the master.
+
 Build new scenes from reusable shapes and small components drawn in Blood. Vary the layout, palette, lighting, furnishings, character features and equipment to give each location its own identity. Keep full-scene images as design references. For station interiors, extend the shared fixtures and characters in shop_set.blood and shop_people.blood. Cache static artwork separately from animated displays and preserve existing shop IDs in saved games.
