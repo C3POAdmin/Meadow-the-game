@@ -1,0 +1,85 @@
+namespace meadow
+
+@derive(Copy,Eq) priv enum ExitChoice { Wait, Save, Discard, Exit, Back }
+
+priv fn exit_options(name: u64,rank: u64) -> Vec<ExitChoice> {
+    if name != 0 && rank == 0 { [.Save,.Discard,.Back] } else { [.Exit,.Back] }
+}
+
+priv fn exit_y(i: u64,count: u64) -> f64 {
+    (if count == 3 { -18.0 } else { 25.0 })+i.to_f64()*84.0
+}
+
+priv fn exit_hit(x: f64,y: f64,scale: f64,name: u64,rank: u64) -> ExitChoice {
+    if std.f64.abs(x/scale) > 236.0 { return .Wait }
+    let choices = exit_options(name,rank)
+    for i in 0..choices.len() {
+        if std.f64.abs(y/scale-exit_y(i,choices.len())) <= 32.0 { return choices[i] }
+    }
+    .Wait
+}
+
+priv fn exit_screen(name: u64,rank: u64,w: f64,h: f64,scale: f64,hot: ExitChoice) needs { Gl } {
+    profile_sky(w,h)
+    Gl.translate(w,h,0.0)
+    Gl.scale(scale,scale,1.0)
+    Gl.begin(7)
+    box(0.0,0.0,390.0,234.0,0x365777)
+    box(0.0,0.0,388.0,232.0,0x0b1529)
+    box(0.0,-232.0,389.0,2.0,0x68ebbb)
+    Gl.end()
+    label("EXIT MEADOW",0.0,-194.0,5.0,0xabffde)
+    let choices = exit_options(name,rank)
+    if choices.len() == 3 {
+        label("SAVE CHANGES FOR ${player_name(name)}",0.0,-129.0,2.6,0xe8f5ff)
+        label("DISCARD LEAVES YOUR LAST SAVE UNCHANGED",0.0,-85.0,2.0,0xa6bfdc)
+    } else if rank == 0 {
+        label("GUEST PROGRESS WILL BE LOST",0.0,-93.0,2.6,0xffad92)
+    } else {
+        label("THIS RUN HAS ENDED",0.0,-93.0,2.6,0xa6bfdc)
+    }
+    for i in 0..choices.len() {
+        let action = choices[i]
+        let y = exit_y(i,choices.len())
+        let text = match action { .Save => "SAVE AND EXIT",.Discard => "DISCARD AND EXIT",.Exit => "EXIT",_ => "GO BACK" }
+        let tint: u32 = if action == .Save { 0x65edb7 } else if action == .Back { 0x9ecbff } else { 0xff957e }
+        Gl.begin(7)
+        box(0.0,y,236.0,32.0,tint)
+        if hot != action { box(0.0,y,234.0,30.0,0x112039) }
+        Gl.end()
+        label(text,0.0,y-10.0,2.9,if hot == action { 0x071728 } else { tint })
+    }
+}
+
+priv fn confirm_exit(window: u64,mut full: bool,name: u64,rank: u64,freq: i64,mut mx: f64,mut my: f64) -> ExitChoice needs { Win, Gl } {
+    let pause: PauseMode = .Hidden
+    let drag = Drag { left: false,active: false,fire: false,moved: false,x: 0,y: 0 }
+    let last: i64 = 0
+    Win.counter(mut last)
+    let w = 0.0
+    let h = 0.0
+    let dt = 0.0
+    let wheel = 1.0
+    let dx = 0.0
+    let dy = 0.0
+    let keys: Vec<u64> = []
+    let ready = false
+    loop {
+        if !poll_events(window,-1,mut pause,mut full,mut drag,freq,mut last,mut dt,mut wheel,mut dx,mut dy,mut mx,mut my,mut w,mut h,true,mut keys) {
+            if Win.alive(window) == 0 { return .Exit }
+            continue
+        }
+        let scale = std.f64.min(1.0,std.f64.min(w/412.0,h/290.0))
+        for key in keys { if key == 27 { return .Back } }
+        keys.clear()
+        if drag.active { Win.release()
+            drag.active = false }
+        if ready && drag.fire {
+            let action = exit_hit(drag.x.to_f64()-w,drag.y.to_f64()-h,scale,name,rank)
+            if action != .Wait { return action }
+        }
+        drag.fire = false
+        exit_screen(name,rank,w,h,scale,exit_hit(mx,my,scale,name,rank))
+        ready = present(full,w,h,mx,my,pause) != 0
+    }
+}

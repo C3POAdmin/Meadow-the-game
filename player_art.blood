@@ -41,7 +41,7 @@ priv fn player_card(p: Profile,board: [ResultRow],y: f64,hot: bool) needs { Gl }
     label("$best",418.0,y-7.0,2.1,0xffd471)
 }
 
-priv fn player_screen(players: [Profile],board: [ResultRow],page: u64,typing: bool,name: u64,w: f64,h: f64,mx: f64,my: f64) needs { Gl } {
+priv fn profile_sky(w: f64,h: f64) needs { Gl } {
     projection(w,h)
     Gl.disable(0x0de1)
     Gl.enable(0x0be2)
@@ -54,6 +54,10 @@ priv fn player_screen(players: [Profile],board: [ResultRow],page: u64,typing: bo
         box(x.to_f64()*w/32768.0,y.to_f64()*h/32768.0,0.8,0.8,0x58728a)
     }
     Gl.end()
+}
+
+priv fn player_screen(players: [Profile],board: [ResultRow],page: u64,typing: bool,name: u64,w: f64,h: f64,mx: f64,my: f64) needs { Gl } {
+    profile_sky(w,h)
     let scale = player_scale(w,h)
     let hot = player_hit(mx/scale,my/scale,typing)
     Gl.translate(w,h,0.0)

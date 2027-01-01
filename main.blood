@@ -81,7 +81,46 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>,name: u6
     let pause: PauseMode = if shopping || group[0].pending_spin { .Hidden } else { .Playing }
     let was_paused = false
     let pointer_hidden = false
-    while poll(window,shown,mut pause,mut full, mut drag, freq, mut last, mut dt, mut wheel, mut dx, mut dy, mut mx, mut my, mut w, mut h) {
+    let exiting = false
+    loop {
+        if exiting || !poll(window,shown,mut pause,mut full,mut drag,freq,mut last,mut dt,mut wheel,mut dx,mut dy,mut mx,mut my,mut w,mut h) {
+            exiting = false
+            movement_pointer(mut pointer_hidden,false)
+            if drag.active { Win.release() }
+            if !was_paused && output.device != 0 { let _ = Wave.pause(output.device) }
+            let action = if Win.alive(window) == 0 { ExitChoice.Exit }
+                else { confirm_exit(window,mut full,name,rank,freq,mut mx,mut my) }
+            let leave = action == .Exit || action == .Discard
+            if action == .Save {
+                let seconds = if first_frame { run.seconds } else { (last-started).to_f64()/freq.to_f64() }
+                let snapshot = Run { seed: seed,world: world,seconds: seconds,time: time,x: x,y: y,zoom: zoom,
+                    shopping: shopping,porch: on_porch,visited: visited.clone(),map: map.clone(),
+                    rng: rng.clone(),wind: wind.clone(),group: group.clone(),saved: saved.clone(),
+                    birds: birds.clone(),shots: shots.clone(),bonus: spin.clone(),bag: bag.clone() }
+                leave = persist_player(name,encode_run(snapshot))
+                if !leave {
+                    profile_warning("Could not save your run. Check that the game folder is writable and try again.")
+                    exiting = true
+                    continue
+                }
+            }
+            if leave {
+                silence(output)
+                return false
+            }
+            // Exclude the dialog from both survival time and interplanetary travel.
+            let before = last
+            Win.counter(mut last)
+            started += last-before
+            departure += last-before
+            frame_start = last
+            if !was_paused && output.device != 0 { let _ = Wave.resume(output.device) }
+            drag = Drag { left: false,active: false,fire: false,moved: false,x: 0,y: 0 }
+            waiting_for_motion = true
+            landing_x = mx
+            landing_y = my
+            continue
+        }
         let frame_ticks = last-frame_start
         if pause != .Playing || map.active { movement_pointer(mut pointer_hidden,false) }
         frame_start = last
@@ -129,9 +168,13 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>,name: u6
         if rank != 0 {
             if shown >= 0 && drag.fire {
                 let action = result_action(drag.x.to_f64()-w,drag.y.to_f64()-h,results_scale(w,h))
-                if action != .None {
+                if action == .Retry {
                     silence(output)
-                    return action == .Retry
+                    return true
+                }
+                if action == .Exit {
+                    exiting = true
+                    continue
                 }
             }
             drag.fire = false
@@ -338,32 +381,6 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>,name: u6
         }
         let _ = present(full,w,h,mx,my,pause)
     }
-    movement_pointer(mut pointer_hidden,false)
-    silence(output)
-    if name != 0 && rank == 0 {
-        run.world = world
-        run.time = time
-        if !first_frame { run.seconds = (last-started).to_f64()/freq.to_f64() }
-        run.x = x
-        run.y = y
-        run.zoom = zoom
-        run.map = move map
-        run.shopping = shopping
-        run.porch = on_porch
-        run.visited = move visited
-        run.rng = move rng
-        run.wind = move wind
-        run.saved = move saved
-        run.group = move group
-        run.birds = move birds
-        run.shots = move shots
-        run.bonus = move spin
-        run.bag = move bag
-        if !persist_player(name,encode_run(run)) {
-            profile_warning("Meadow could not save your run. Check that the game folder is writable.")
-        }
-    }
-    false
 }
 
 priv fn update_follow(mut drag: Drag,wheel: f64) {
