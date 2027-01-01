@@ -76,8 +76,10 @@ priv fn passing(a: Party,b: Party) -> f64 {
 }
 
 
-@derive(Copy) priv struct Visitor {
+priv struct Visitor {
     priv x: f64,priv y: f64,priv face: f64,priv face_y: f64,priv stride: f64,priv id: u64
+    priv phase: f64,priv stalled: f64,priv waypoint_x: f64,priv waypoint_y: f64
+    priv detour: f64,priv lag: f64,priv resting: bool
 }
 
 priv fn foot_traffic(t: f64) -> Vec<Visitor> { step_visitors([],t,0.0) }
@@ -105,8 +107,8 @@ priv fn step_visitors(previous: [Visitor],t: f64,dt: f64) -> Vec<Visitor> {
         for k in 0..count {
             let side = if k%2 == 0 { -1.0 } else { 1.0 }
             let index = people.len()
-            if a.pace == 0.0 && index < previous.len() && promenade(i,t-dt).pace == 0.0 {
-                people.push(previous[index])
+            if a.pace == 0.0 && index < previous.len() && previous[index].resting {
+                people.push(previous[index].clone())
                 continue
             }
             let lane = side*6.0*(1.0-file)+file*10.0*lane_side
@@ -119,7 +121,36 @@ priv fn step_visitors(previous: [Visitor],t: f64,dt: f64) -> Vec<Visitor> {
                 if dx > 0.0 { -1.0 } else { 1.0 }
             } else if a.vertical { 1.0 } else { a.direction }
             people.push(Visitor { x: a.x+dx,y: a.y+dy,
-                face: face,face_y: if a.vertical && a.pace > 0.0 { a.direction } else { 0.0 },stride: a.pace*std.f64.sin(a.distance*0.5+k.to_f64()*1.7),id: i*4+k })
+                face: face,face_y: if a.vertical && a.pace > 0.0 { a.direction } else { 0.0 },stride: 0.0,id: i*4+k,
+                phase: a.distance*0.5+k.to_f64()*1.7,stalled: 0.0,waypoint_x: 0.0,waypoint_y: 0.0,
+                detour: 0.0,lag: 0.0,resting: a.pace == 0.0 })
+        }
+    }
+    let goals = people.clone()
+    for i in 0..previous.len() {
+        let p = previous[i]
+        let q = goals[i]
+        let lag = std.f64.hypot(q.x-p.x,q.y-p.y)
+        people[i].lag = lag
+        if q.resting && lag <= 2.0 { continue }
+        people[i].resting = false
+        if lag > 5.0 && (p.stalled >= 0.25 || p.detour > 0.0) {
+            let x = p.waypoint_x
+            let y = p.waypoint_y
+            if p.detour <= 0.0 || std.f64.hypot(x-p.x,y-p.y) < 0.6 || p.stalled >= 0.5 {
+                let (u,v) = bypass_step(p,q.x,q.y,previous)
+                x = u
+                y = v
+                if u == p.x && v == p.y {
+                    // No opening yet. Wait before searching again.
+                    continue
+                }
+                people[i].detour = if p.detour <= 0.0 { 1.6 } else { p.detour-dt }
+            } else { people[i].detour = p.detour-dt }
+            people[i].waypoint_x = x
+            people[i].waypoint_y = y
+            people[i].x = x
+            people[i].y = y
         }
     }
     // Resolve the next walking step rather than the distant goal. Alternate
@@ -134,8 +165,8 @@ priv fn step_visitors(previous: [Visitor],t: f64,dt: f64) -> Vec<Visitor> {
                 let d = std.f64.max(0.01,std.f64.hypot(dx,dy))
                 let gap = if previous.is_empty() { 12.0 } else { 10.0 }
                 if d >= gap { continue }
-                let a = groups[people[i].id/4].pace > 0.0
-                let b = groups[people[j].id/4].pace > 0.0
+                let a = !people[i].resting
+                let b = !people[j].resting
                 let f = (gap-d)/d*if a && b { 0.5 } else { 1.0 }
                 if a {
                     people[i].x += dx*f
@@ -149,6 +180,15 @@ priv fn step_visitors(previous: [Visitor],t: f64,dt: f64) -> Vec<Visitor> {
         }
         limit_walk(mut people,previous,dt)
     }
+    for i in 0..previous.len() {
+        let p = previous[i]
+        let q = people[i]
+        let remaining = std.f64.hypot(goals[i].x-q.x,goals[i].y-q.y)
+        if remaining > 5.0 && q.lag-remaining < 3.0*dt && !(p.stalled >= 0.25 && q.detour == 0.0) {
+            people[i].stalled = if p.stalled >= 0.5 { 0.0 } else { p.stalled+dt }
+        }
+        animate_step(mut people[i],p,dt)
+    }
     people
 }
 
@@ -159,9 +199,10 @@ priv fn limit_walk(mut people: [Visitor],previous: [Visitor],dt: f64) {
         let dx = people[i].x-p.x
         let dy = people[i].y-p.y
         let d = std.f64.hypot(dx,dy)
-        if d > 24.0*dt {
-            people[i].x = p.x+dx*(24.0*dt/d)
-            people[i].y = p.y+dy*(24.0*dt/d)
+        let limit = visitor_speed(people[i].lag)*dt
+        if d > limit {
+            people[i].x = p.x+dx*(limit/d)
+            people[i].y = p.y+dy*(limit/d)
         }
     }
 }
@@ -169,13 +210,76 @@ priv fn limit_walk(mut people: [Visitor],previous: [Visitor],dt: f64) {
 // Sort a drawing copy only. Simulation slots always belong to the same visitor.
 priv fn visitor_order(move people: Vec<Visitor>) -> Vec<Visitor> {
     for i in 1..people.len() {
-        let p = people[i]
+        let p = people[i].clone()
         let j = i
         while j > 0 && people[j-1].y > p.y {
-            people[j] = people[j-1]
+            people[j] = people[j-1].clone()
             j -= 1
         }
         people[j] = p
     }
     people
+}
+
+priv fn visitor_speed(lag: f64) -> f64 {
+    24.0+10.0*clamp((lag-30.0)/20.0,0.0,1.0)
+}
+
+priv fn animate_step(mut q: Visitor,p: Visitor,dt: f64) {
+    let dx = q.x-p.x
+    let dy = q.y-p.y
+    let d = std.f64.hypot(dx,dy)
+    let speed = d/std.f64.max(0.00001,dt)
+    q.phase = p.phase+d*0.5
+    q.stride = clamp(speed/9.0,0.0,1.0)*std.f64.sin(q.phase)
+    if speed > 1.0 {
+        if std.f64.abs(dx) > std.f64.abs(dy) {
+            q.face = if dx > 0.0 { 1.0 } else { -1.0 }
+            q.face_y = 0.0
+        } else {
+            q.face = 1.0
+            q.face_y = if dy > 0.0 { 1.0 } else { -1.0 }
+        }
+    }
+}
+
+// Search only near a stalled visitor. Remember the first step to the closest
+// reachable point, including paths that initially lead away from the party.
+priv fn bypass_step(p: Visitor,x: f64,y: f64,crowd: [Visitor]) -> (f64,f64) {
+    let queue: Vec<u64> = [84]
+    let first = Vec.filled<u64>(169,0)
+    first[84] = 85
+    let best = std.f64.hypot(x-p.x,y-p.y)
+    let step: u64 = 84
+    let head = 0
+    while head < queue.len() {
+        let cell = queue[head]
+        head += 1
+        for delta in [1i32,-1,13,-13] {
+            let index = cell.to_i32()+delta
+            if index < 0 || index >= 169 { continue }
+            let n = index.to_u64()
+            if first[n] != 0 || (delta == 1 && n%13 == 0) || (delta == -1 && n%13 == 12) { continue }
+            first[n] = if cell == 84 { n+1 } else { first[cell] }
+            let u = p.x+5.0*((n%13).to_f64()-6.0)
+            let v = p.y+5.0*((n/13).to_f64()-6.0)
+            if room_at(u,v) != 99 { continue }
+            let free = for other in crowd {
+                if other.id == p.id { continue }
+                let dx = other.x-u
+                let dy = other.y-v
+                if dx*dx+dy*dy < 100.0 {
+                    break false
+                }
+            } else { true }
+            if !free { continue }
+            queue.push(n)
+            let gap = std.f64.hypot(u-x,v-y)
+            if gap < best {
+                best = gap
+                step = first[n]-1
+            }
+        }
+    }
+    (p.x+5.0*((step%13).to_f64()-6.0),p.y+5.0*((step/13).to_f64()-6.0))
 }

@@ -135,9 +135,9 @@ test "station people keep their place and identity as parties pass" {
                 assert std.f64.hypot(q.x-next[j].x,q.y-next[j].y) > 7.0
             }
             let d = std.f64.hypot(p.x-q.x,p.y-q.y)
-            assert d <= 1.201
-            if promenade(p.id/4,t).pace == 0.0 && promenade(p.id/4,t-0.05).pace == 0.0 {
-                assert d == 0.0
+            assert d <= visitor_speed(q.lag)*0.05+0.001
+            if p.resting && promenade(p.id/4,t).pace == 0.0 {
+                assert d == 0.0 && q.stride == 0.0
             }
             assert room_at(q.x,q.y) == 99
         }
@@ -156,4 +156,50 @@ test "station visitors face along the corridor in both directions" {
             else { assert p.face_y == 0.0 && p.face == a.direction }
         }
     }
+}
+
+test "station stride stops against a blockage and follows actual travel" {
+    let p = foot_traffic(22.0)[0]
+    let q = p.clone()
+    animate_step(mut q,p,0.05)
+    assert q.stride == 0.0 && q.phase == p.phase
+    q.x -= 0.5
+    animate_step(mut q,p,0.05)
+    assert q.face == -1.0 && q.phase > p.phase
+}
+
+test "station trapped visitor backs out then runs to rejoin" {
+    let crowd = foot_traffic(0.0)
+    let p = crowd[0]
+    p.x = 300.0
+    p.y = 317.0
+    let block = crowd[1]
+    block.x = 310.0
+    block.y = 317.0
+    let top = crowd[2]
+    top.x = 300.0
+    top.y = 307.0
+    let bottom = crowd[3]
+    bottom.x = 300.0
+    bottom.y = 327.0
+    let (x,y) = bypass_step(p,380.0,317.0,[p.clone(),block,top,bottom])
+    assert x < p.x && y == p.y
+    assert visitor_speed(80.0) > visitor_speed(10.0)
+}
+
+
+test "station straggler runs briefly and settles with the waiting group" {
+    let crowd = foot_traffic(0.0)
+    let home = crowd[0].x
+    crowd[0].x -= 60.0
+    crowd[0].resting = false
+    let running: u64 = 0
+    for frame in 1..81 {
+        let next = step_visitors(crowd,frame.to_f64()*0.05,0.05)
+        if next[0].x-crowd[0].x > 1.201 { running += 1 }
+        crowd = move next
+    }
+    assert running > 0 && running < 25
+    assert std.f64.abs(crowd[0].x-home) < 2.0
+    assert crowd[0].resting && crowd[0].stride == 0.0
 }
