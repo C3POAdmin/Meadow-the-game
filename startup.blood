@@ -1,6 +1,6 @@
 namespace meadow
 
-priv fn game_version() -> str { "0.10.0" }
+priv fn game_version() -> str { "0.11.0" }
 
 // Stable numeric tags, with missing minor or patch components treated as zero.
 priv fn version_code(tag: str) -> u64 {
@@ -338,7 +338,7 @@ priv fn splash(w: f64,h: f64,time: f64,castle: bool,progress: u64,attempt: u64,t
         "UPDATE CHECK UNAVAILABLE"
     } else if state == .Downloading { "DOWNLOADING UPDATE   ${progress}%" }
     else if state == .Failed { "DOWNLOAD OR VERIFICATION FAILED" }
-    else if state == .InstallFailed { "INSTALL FAILED   CHECK FOLDER ACCESS" }
+    else if state == .InstallFailed { "COULD NOT START WINDOWS INSTALLER" }
     else if state == .Ready { "DOWNLOAD SUCCESSFUL" }
     else if state == .Newer { "NEW VERSION AVAILABLE   ${tag.replace("v","V")}" }
     else { "UP TO DATE" }
@@ -349,7 +349,7 @@ priv fn splash(w: f64,h: f64,time: f64,castle: bool,progress: u64,attempt: u64,t
     else if state == .Unavailable { start_button(-155.0,"RETRY",0xffc477,hover == .Retry) }
     else if state == .Ready {
         label("UPDATE VERIFIED",-155.0,170.0,2.0,0x91adc6)
-        label("CLOSE THIS WINDOW TO INSTALL AND REOPEN MEADOW",0.0,228.0,2.0,0xc3d9fa)
+        label("CLOSE MEADOW TO START WINDOWS INSTALLER",0.0,228.0,2.0,0xc3d9fa)
     } else {
         let text = if state == .Checking { "CHECKING" } else if state == .Downloading { "DOWNLOADING" } else { "READY" }
         label(text,-155.0,170.0,2.0,0x91adc6)

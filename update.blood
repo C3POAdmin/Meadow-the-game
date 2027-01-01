@@ -1,7 +1,7 @@
 namespace meadow
 
 priv fn asset_path(tag: str) -> str {
-    "/C3POAdmin/Meadow-the-game/releases/download/${tag}/meadow.exe"
+    "/C3POAdmin/Meadow-the-game/releases/download/${tag}/MeadowSetup.msi"
 }
 
 priv fn asset_digest(page: str,tag: str) -> str {
@@ -18,7 +18,10 @@ priv fn asset_digest(page: str,tag: str) -> str {
 }
 
 priv fn verified(bytes: [u8],expected: str) -> bool needs { Web } {
-    if bytes.len() < 64 || bytes[0] != 77 || bytes[1] != 90 || expected.len() != 64 { return false }
+    if bytes.len() < 512 || expected.len() != 64 { return false }
+    // Windows Installer uses a compound document, not a PE executable.
+    let header = [0xd0u8,0xcf,0x11,0xe0,0xa1,0xb1,0x1a,0xe1]
+    for i in 0..8 { if bytes[i] != header[i] { return false } }
     let handle: u64 = 0
     if Web.algorithm(mut handle,wide_ascii("SHA256"),0,0) != 0 { return false }
     defer { let _ = Web.close_algorithm(handle,0) }
@@ -44,28 +47,21 @@ priv fn transfer(tag: str,progress: std.sync.Atomic<u64>,cancel: std.sync.Atomic
     bytes
 }
 
-// Keep the verified bytes in memory until the player closes the update screen.
-// Rename the running image without overwriting any existing backup or score file.
+// Stage the verified package outside the installation directory. Windows Installer
+// owns the upgrade and may need to read this file after Meadow has exited.
 priv fn install_update(window: u64,bytes: [u8]) -> bool needs { Win, Web } {
-    let id = Web.ticks()
-    let current = executable_path("")
-    let staged = executable_path(".${id}.new")
-    let backup = executable_path(".${id}.previous")
-    if backup[0] == 0 || staged[0] == 0 || current[0] == 0 { return false }
-    let file = Win.file(staged,0x40000000,0,0,1,128,0)
+    let path = Vec.filled<u16>(32768,0)
+    let n = Win.temp_path(32768,mut path).to_u64()
+    let name = wide_ascii("MeadowSetup-${Web.ticks()}.msi")
+    if n == 0 || n+name.len() > path.len() { return false }
+    for i in 0..name.len() { path[n+i] = name[i] }
+    let file = Win.file(path,0x40000000,0,0,1,128,0)
     if file == -1 { return false }
     let done: u32 = 0
     let ok = Win.write_bytes(file,bytes,bytes.len().to_u32(),mut done,0)
     let closed = Win.close_file(file)
-    if ok == 0 || done.to_u64() != bytes.len() || closed == 0 || Win.replace_file(current,backup,8) == 0 {
-        let _ = Win.delete_file(staged)
-        return false
-    }
-    if Win.replace_file(staged,current,8) != 0 {
-        if Win.run_game(window,0,current,0,0,1) > 32 { return true }
-        let _ = Win.replace_file(current,staged,8)
-    }
-    let _ = Win.replace_file(backup,current,8)
-    let _ = Win.delete_file(staged)
+    if ok != 0 && done.to_u64() == bytes.len() && closed != 0 &&
+        Win.open_installer(window,0,path,0,0,1) > 32 { return true }
+    let _ = Win.delete_file(path)
     false
 }

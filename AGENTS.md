@@ -21,9 +21,9 @@ Follow Blood's prescribed short iteration guidelines.
 
 Do not launch Meadow automatically. Only run the game when Chris explicitly asks. Use automated tests and inspect the built files for other tasks.
 
-Use `blood build --dev -o MeadowDev.exe` for routine local work. Always specify the output so development builds leave meadow.exe untouched. Keep the icon out of package.blood so Blood can reuse test verdicts.
+Use `blood build --dev -o MeadowDev.exe` for Codex development and verification. Always specify the output. Keep the icon out of package.blood so Blood can reuse test verdicts. Only build the separate MeadowTest.exe mini-game picker when requested.
 
-For releases only, run these commands from the project root in PowerShell with the Windows Blood toolchain.
+Chris tests with meadow.exe. Refresh it once when gameplay changes are ready for Chris to test and when preparing a release. Keep it out of the development loop. Run this command from the project root in PowerShell with the Windows Blood toolchain.
 
     cmd.exe /d /c 'set "LINK=assets\Meadow.res" && blood build --release -o meadow.exe'
 
@@ -34,7 +34,9 @@ Build the per-user installer from the same release executable using WiX 4.0.6. R
     $version = [regex]::Match((Get-Content package.blood -Raw), 'version: "([0-9.]+)"').Groups[1].Value
     wix build -arch x64 -d "MeadowVersion=$version" -pdbtype none -o dist\MeadowSetup.msi assets\Meadow.wxs
 
-Publish MeadowSetup.msi alongside meadow.exe. The in-game updater still downloads meadow.exe. Keep the installer UpgradeCode stable and leave Meadow.scores outside Windows Installer ownership.
+Starting with v0.11, publish only MeadowSetup.msi as a release asset. Keep meadow.exe local and inside the MSI. Keep the README download pointed at the latest installer. Leave existing releases intact. Keep the installer UpgradeCode stable and leave Meadow.scores outside Windows Installer ownership.
+
+Test the MSI upgrade path and the in-game verification of MeadowSetup.msi. Players on v0.10 need to install the first MSI-only update manually.
 
 ## Keep changes maintainable
 
