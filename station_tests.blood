@@ -97,12 +97,12 @@ test "station drag stays outside and click opens Aegis across a save" {
 
 
 test "station pedestrians wait then walk and narrow for oncoming traffic" {
-    let a = promenade(0,0.0)
-    let b = promenade(0,3.0)
-    let c = promenade(0,21.0)
+    let a = promenade(0,0.0,0)
+    let b = promenade(0,3.0,0)
+    let c = promenade(0,21.0,0)
     assert a.x == b.x && c.x > b.x
     assert passing(a,a) == 1.0
-    assert passing(a,promenade(8,0.0)) == 0.0
+    assert passing(a,promenade(8,0.0,0)) == 0.0
     let deck = new_deck()
     zoom_deck(mut deck,50.0,0.0,0.0)
     assert deck.zoom == deck_limit()
@@ -151,7 +151,7 @@ test "station people keep their place and identity as parties pass" {
             }
             let d = std.f64.hypot(p.x-q.x,p.y-q.y)
             assert d <= visitor_speed(q.lag)*0.05+0.001
-            if p.resting && promenade(p.id/12,t).pace == 0.0 {
+            if p.resting && promenade(p.id/12,t,0).pace == 0.0 {
                 assert d == 0.0
                 if std.f64.hypot(q.draw_x-p.draw_x,q.draw_y-p.draw_y) <= 0.1 {
                     assert q.gait <= p.gait
@@ -168,7 +168,7 @@ test "station visitors face along the corridor in both directions" {
     for tick in 0..90 {
         let t = tick.to_f64()
         for p in foot_traffic(t) {
-            let a = promenade(p.id/12,t)
+            let a = promenade(p.id/12,t,0)
             if a.pace == 0.0 { continue }
             if a.vertical { assert p.face_y == a.direction }
             else { assert p.face_y == 0.0 && p.face == a.direction }
@@ -311,4 +311,65 @@ test "station shops share entry and return controls with legacy Aegis save" {
         let _ = station_input(mut map,click,862.0,578.0,0.0,530.0,1.0,0.01)
         assert map.deck.shop == 0
     }
+}
+
+test "station browsing is stable per stop and lines face the storefront" {
+    let browsing: u64 = 0
+    for stop in 0..1000 {
+        if browse_stop(3,stop,44) { browsing += 1 }
+    }
+    assert browsing >= 650 && browsing <= 750
+    assert shop_wait(5,12) < shop_wait(5,4)
+    for p in foot_traffic(0.0) {
+        let group = promenade(p.id/12,0.0,0)
+        if group.browse == 1.0 {
+            if group.vertical { assert p.face == -group.wall && p.face_y == 0.0 }
+            else { assert p.face_y == group.wall }
+        }
+    }
+    for n in 2..13 {
+        for k in 0..n {
+            let (along,depth) = browse_slot(n,k)
+            assert std.f64.abs(along) <= 33.0
+            assert depth == 0.0 || (n > 4 && depth == 13.0)
+        }
+    }
+}
+
+test "station chat circles leave two files clear and neighbours face inward" {
+    for count in 2..13 {
+        for k in 0..count {
+            let (x,y) = chat_slot(count,k)
+            assert std.f64.abs(y) <= 10.5
+            for j in 0..k {
+                let (u,v) = chat_slot(count,j)
+                assert std.f64.hypot(x-u,y-v) >= 10.0
+            }
+        }
+    }
+    let chatting: u64 = 0
+    for p in foot_traffic(0.0) {
+        let g = promenade(p.id/12,0.0,0)
+        if g.pace != 0.0 { continue }
+        let lateral = if g.vertical { g.x-p.x } else { p.y-g.y }
+        assert lateral*g.wall >= 16.0
+        if g.browse > 0.0 { continue }
+        let (x,y) = chat_slot(party_size(p.id/12,0),p.id%12)
+        let dx = if g.vertical { -y } else { x }
+        let dy = if g.vertical { x } else { y }
+        assert (if p.face_y == 0.0 { dx*p.face } else { dy*p.face_y }) < 0.0
+        chatting += 1
+    }
+    assert chatting > 0
+}
+
+
+test "station passing in pairs is rare and yields to opposing traffic" {
+    let pairs: u64 = 0
+    for seed in 0..1000 {
+        if pass_in_pairs(2,seed,3,6,false) { pairs += 1 }
+        assert !pass_in_pairs(2,seed,3,6,true)
+        assert !pass_in_pairs(2,seed,63,6,false)
+    }
+    assert pairs > 80 && pairs < 170
 }

@@ -38,10 +38,28 @@ priv fn hall_block(mut m: Mixer) {
 
 @derive(Copy) priv struct Party {
     priv x: f64,priv y: f64,priv vertical: bool,priv direction: f64,priv pace: f64,priv distance: f64
+    priv browse: f64,priv wall: f64
 }
 
-// A stop lies opposite each shop door. Two long galleries and three connecting aisles.
-priv fn promenade(group: u64,t: f64) -> Party {
+// Sample once per stop from the run seed, independently of the frame rate.
+priv fn browse_stop(group: u64,stop: u64,seed: u64) -> bool {
+    hash(group.to_u32()+101,hash(stop.to_u32(),seed.to_u32()))%10 < 7
+}
+
+priv fn shop_wait(group: u64,count: u64) -> f64 {
+    let base = 7.0+(hash((group%21).to_u32(),43)%12).to_f64()
+    return base/(1.0+0.095*(count-2).to_f64())
+}
+
+priv fn browse_slot(count: u64,k: u64) -> (f64,f64) {
+    let front = if count <= 4 { count } else { (count+1)/2 }
+    let back = k >= front
+    let width = if back { count-front } else { front }
+    let index = if back { k-front } else { k }
+    ((index.to_f64()-0.5*(width-1).to_f64())*13.0,if back { 13.0 } else { 0.0 })
+}
+
+priv fn promenade(group: u64,t: f64,seed: u64) -> Party {
     let i = group%21
     let wave = group/21
     let vertical = i >= 12
@@ -50,7 +68,7 @@ priv fn promenade(group: u64,t: f64) -> Party {
     let slot = if vertical { (i-12)%3 } else { i%6 }
     let span = if vertical { aisle_y(1)-aisle_y(0) } else { aisle_x(1)-aisle_x(0) }
     let walk = span/(11.0+(hash(i.to_u32(),77)%5).to_f64())
-    let wait = 7.0+(hash(i.to_u32(),43)%12).to_f64()
+    let wait = shop_wait(group,party_size(group,seed))
     let period = walk+wait
     let time = t+(slot.to_f64()+wave.to_f64()/3.0)*period+((i*17)%29).to_f64()
     let step = (time/period).to_u64()
@@ -67,7 +85,15 @@ priv fn promenade(group: u64,t: f64) -> Party {
     // Reserve a distinct spot along each storefront for each party.
     let berth = (slot.to_f64()-if vertical { 1.0 } else { 2.5 })*36.0
     let route = if wave < 2 || (vertical && lane == 1) { lane+1 } else if lane == 0 { 0 } else if vertical { 4 } else { 3 }
-    Party { x: if vertical { aisle_x(route) } else { room(0).x+d+berth },
+    // Use the upcoming stop while approaching and the current stop while departing.
+    let stop = if u > walk*0.5 { step+1 } else { step }
+    let toward = if route == 0 { 1.0 }
+        else if route == (if vertical { 4 } else { 3 }) { -1.0 }
+        else if (group+stop)%2 == 0 { -1.0 } else { 1.0 }
+    let wall = if vertical { -toward } else { toward }
+    let blend = clamp(1.0-ramp/3.0,0.0,1.0)
+    let browse = if browse_stop(group,stop,seed) { blend*blend*(3.0-2.0*blend) } else { 0.0 }
+    Party { wall: wall,browse: browse,x: if vertical { aisle_x(route) } else { room(0).x+d+berth },
         y: if vertical { room(0).y+d+berth } else { aisle_y(route) },
         pace: clamp(ramp*0.5,0.0,1.0),vertical: vertical,direction: dir,
         distance: span*(step.to_f64()+progress) }
@@ -94,42 +120,97 @@ priv fn party_size(i: u64,seed: u64) -> u64 {
     if roll%3 == 1 { base+1+(roll/3)%(2*base) } else { base }
 }
 
+// Small conversations fit in a circle. Stretch larger ones along the wall
+// in two facing arcs, leaving the same clearance regardless of head count.
+priv fn chat_slot(count: u64,k: u64) -> (f64,f64) {
+    if count <= 6 {
+        let angle = 6.283185307*k.to_f64()/count.to_f64()
+        let radius = if count == 2 { 7.0 } else { 10.5 }
+        return (-radius*std.f64.cos(angle),radius*std.f64.sin(angle))
+    }
+    let n = (count+1)/2
+    let side = if k < n { 1.0 } else { -1.0 }
+    let width = if k < n { n } else { count-n }
+    let rank = (k%n).to_f64()-0.5*(width-1).to_f64()
+    let arc = 2.0*rank/(width-1).to_f64()
+    (rank*11.0,side*(10.5-5.0*arc*arc))
+}
+
+// Keep the choice stable for each encounter. Opposing traffic takes priority.
+priv fn pass_in_pairs(i: u64,seed: u64,other: u64,count: u64,oncoming: bool) -> bool {
+    other < 63 && !oncoming && count >= 4 && hash(i.to_u32(),hash(other.to_u32(),seed.to_u32()))%8 == 0
+}
+
 priv fn step_visitors(previous: [Visitor],t: f64,dt: f64,seed: u64) -> Vec<Visitor> {
     let groups: Vec<Party> = []
-    for i in 0..63 { groups.push(promenade(i,t)) }
+    for i in 0..63 { groups.push(promenade(i,t,seed)) }
     let people: Vec<Visitor> = []
     for i in 0..groups.len() {
         let a = groups[i]
         let file = 0.0
         // Keep the storefront side for resting parties and walk around them.
-        let wall = if (i%21 < 6 || (i%21 >= 12 && i%21 < 15)) != (i/21 == 1) { -1.0 } else { 1.0 }
+        let wall = a.wall
         let lane_side = a.direction
+        let stopped: u64 = 63
+        let oncoming = false
         for j in 0..groups.len() {
             if i == j { continue }
             let proximity = passing(a,groups[j])
             file = std.f64.max(file,proximity)
-            if groups[j].pace == 0.0 && proximity > 0.0 {
-                lane_side = -wall
+            if proximity == 0.0 { continue }
+            if groups[j].pace == 0.0 {
+                if stopped == 63 { stopped = j }
             }
+            else if groups[j].vertical != a.vertical || groups[j].direction != a.direction { oncoming = true }
         }
         file = file*a.pace
         let count = party_size(i,seed)
+        let paired = pass_in_pairs(i,seed,stopped,count,oncoming)
+        if stopped < 63 && !oncoming { lane_side = 0.0 }
         for k in 0..count {
             let side = if k%2 == 0 { -1.0 } else { 1.0 }
             let index = people.len()
-            let lane = side*6.0*(1.0-file)+file*10.0*lane_side
+            let pass_lane = if paired { side*5.6 } else { 5.6*lane_side }
+            let lane = side*6.0*(1.0-file)+file*pass_lane
             let rank = k.to_f64()-0.5*(count-1).to_f64()
-            let along = (((k/2).to_f64()-(count/2).to_f64()*0.5)*13.0+side*2.7)*(1.0-file)+rank*11.0*file
-            let lateral = lane+(1.0-a.pace)*wall*7.0
+            let row = (k/2).to_f64()-0.5*(count/2).to_f64()
+            let along = (row*13.0+side*2.7)*(1.0-file)+(if paired { row } else { rank })*11.0*file
+            let lateral = lane
+            let (chat_x,chat_y) = chat_slot(count,k)
+            if a.browse > 0.0 {
+                let (slot,depth) = browse_slot(count,k)
+                let edge = if a.vertical { 35.0 } else { 38.0 }
+                along += (slot-along)*a.browse
+                lateral += (wall*(edge-depth)-lateral)*a.browse
+            } else if a.pace < 1.0 {
+                let blend = 1.0-a.pace*a.pace*(3.0-2.0*a.pace)
+                let centre = if a.vertical { 27.0 } else { 31.0 }
+                along += (chat_x-along)*blend
+                lateral += (wall*centre+chat_y-lateral)*blend
+            }
             let dx = if a.vertical { -lateral } else { along }
             let dy = if a.vertical { along } else { lateral }
-            let face = if a.pace == 0.0 {
-                if dx > 0.0 { -1.0 } else { 1.0 }
-            } else if a.vertical { 1.0 } else { a.direction }
+            let browsing = a.pace == 0.0 && a.browse > 0.0
+            let face = if a.vertical { 1.0 } else { a.direction }
+            let face_y = if a.vertical { a.direction } else { 0.0 }
+            if browsing {
+                face = if a.vertical { -wall } else { 1.0 }
+                face_y = if a.vertical { 0.0 } else { wall }
+            } else if a.pace == 0.0 {
+                let u = if a.vertical { -chat_y } else { chat_x }
+                let v = if a.vertical { chat_x } else { chat_y }
+                if std.f64.abs(u) >= std.f64.abs(v) {
+                    face = if u > 0.0 { -1.0 } else { 1.0 }
+                    face_y = 0.0
+                } else {
+                    face = 1.0
+                    face_y = if v > 0.0 { -1.0 } else { 1.0 }
+                }
+            }
             let settled = a.pace == 0.0 && index < previous.len() && previous[index].resting
             people.push(Visitor { x: if settled { previous[index].x } else { a.x+dx },
                 y: if settled { previous[index].y } else { a.y+dy },
-                face: face,face_y: if a.vertical && a.pace > 0.0 { a.direction } else { 0.0 },stride: 0.0,id: i*12+k,
+                face: face,face_y: face_y,stride: 0.0,id: i*12+k,
                 phase: a.distance*0.5+k.to_f64()*1.7,stalled: 0.0,waypoint_x: 0.0,waypoint_y: 0.0,
                 draw_x: 0.0,draw_y: 0.0,glide_x: 0.0,glide_y: 0.0,gait: 0.0,
                 vx: 0.0,vy: 0.0,turn_x: 0.0,turn_y: 0.0,turn_time: 0.0,
@@ -199,6 +280,15 @@ priv fn step_visitors(previous: [Visitor],t: f64,dt: f64,seed: u64) -> Vec<Visit
         }
         for i in 0..people.len() {
             let group = groups[people[i].id/12]
+            if people[i].resting {
+                if group.vertical {
+                    let offset = (group.x-people[i].x)*group.wall
+                    people[i].x = group.x-group.wall*clamp(offset,16.0,38.0)
+                } else {
+                    let offset = (people[i].y-group.y)*group.wall
+                    people[i].y = group.y+group.wall*clamp(offset,16.0,43.0)
+                }
+            }
             if group.vertical {
                 people[i].x = clamp(people[i].x,group.x-38.0,group.x+38.0)
                 people[i].y = clamp(people[i].y,60.0,1110.0)
