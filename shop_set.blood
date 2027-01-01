@@ -1,0 +1,359 @@
+namespace meadow
+
+// The same front elevation is assembled from interchangeable fixtures.
+// Coordinates are in a 1600 by 800 scene. Only the most recently entered set is cached.
+@derive(Copy) priv struct ShopPalette {
+    priv wall: u32,priv trim: u32,priv steel: u32,priv edge: u32,priv lamp: u32,priv floor: u32
+}
+
+priv fn shop_palette(kind: u64) -> ShopPalette {
+    match kind {
+        2 => ShopPalette { wall: 0x77a9a2,trim: 0x274451,steel: 0xb8d5d1,edge: 0xfaffed,lamp: 0x70ffb5,floor: 0x799e9f },
+        3 => ShopPalette { wall: 0x292a36,trim: 0x100f19,steel: 0x623433,edge: 0xd9743f,lamp: 0xffb34b,floor: 0x39323c },
+        _ => ShopPalette { wall: 0x224349,trim: 0x0e1924,steel: 0x45515e,edge: 0xa1adb1,lamp: 0x50faff,floor: 0x435562 }
+    }
+}
+
+priv fn shop_fade(x: f64,y: f64,w: f64,h: f64,top: u32,bottom: u32) needs { Gl } {
+    Gl.begin(7)
+    paint(top)
+    Gl.point(x,y)
+    Gl.point(x+w,y)
+    paint(bottom)
+    Gl.point(x+w,y+h)
+    Gl.point(x,y+h)
+    Gl.end()
+}
+
+priv fn casing(x: f64,y: f64,w: f64,h: f64,c: u32) needs { Gl } {
+    let r = std.f64.min(9.0,std.f64.min(w,h)*0.4)
+    deck_frame(x,y+3.0,w+1.0,h+1.0,r,0x85050c18)
+    deck_frame(x,y,w,h,r,0x0a1621)
+    deck_frame(x,y,w-1.6,h-1.6,r,c)
+    deck_frame(x,y-h+3.1,w-r,0.95,0.4,0x60ffffff)
+    deck_frame(x,y+h-4.0,w-2.0,2.0,1.0,0x55091320)
+}
+
+priv fn neon(x: f64,y: f64,w: f64,c: u32) needs { Gl } {
+    for i in 0..6 {
+        let n = i.to_f64()
+        deck_frame(x,y,w+n,3.0+n*2.1,2.0,c|0x13000000)
+    }
+    deck_frame(x,y,w,3.3,1.6,c)
+    deck_frame(x,y,w-1.0,1.15,0.7,0xebffff)
+}
+
+priv fn display_gun(x: f64,y: f64,z: f64,c: u32) needs { Gl } {
+    Gl.translate(x,y,0.0)
+    Gl.scale(z,z,1.0)
+    skin_panel(0.0,0.0,1.0,c,[-121.0,-12.0,-56.0,-11.0,-52.0,7.0,-119.0,28.0])
+    skin_panel(0.0,0.0,1.0,c,[-54.0,6.0,-31.0,6.0,-40.0,39.0,-62.0,39.0])
+    skin_panel(0.0,0.0,1.0,c,[-2.0,3.0,23.0,3.0,32.0,37.0,9.0,43.0])
+    deck_frame(0.0,0.0,65.0,15.0,5.0,c)
+    deck_frame(84.0,-4.0,39.0,5.0,2.0,c)
+    deck_frame(118.0,-4.0,9.0,10.0,2.0,c)
+    deck_frame(-13.0,-21.0,13.0,7.0,2.0,c)
+    deck_frame(-13.0,-30.0,34.0,7.0,2.0,c)
+    deck_frame(-17.0,-2.0,33.0,6.0,2.0,0x95111823)
+    for k in 0..6 { deck_frame(25.0+k.to_f64()*6.0,-1.0,1.8,8.0,1.0,0x990e1725) }
+    limb(-112.0,-7.0,-68.0,-7.0,1.5,0xaaffffff)
+    Gl.scale(1.0/z,1.0/z,1.0)
+    Gl.translate(-x,-y,0.0)
+}
+
+priv fn foliage(x: f64,y: f64,s: f64) needs { Gl } {
+    for j in 0..15 {
+        let a = j.to_f64()*2.4
+        let dx = std.f64.sin(a)*s*49.0
+        let dy = -s*(48.0+std.f64.cos(a)*36.0)
+        let u = x+dx
+        let v = y+dy
+        limb(x,y,u,v,1.9*s,0x224b38)
+        skin_panel(x,y,1.0,if j%2 == 0 { 0x47833e } else { 0x75a94d },[0.0,0.0,dx*0.5-11.0*s,dy*0.63,dx,dy,dx*0.6+11.0*s,dy*0.6])
+        limb(x,y,u,v,0.85*s,0x98c860)
+    }
+    casing(x,y+16.0*s,26.0*s,19.0*s,0x859d99)
+}
+
+priv fn stock_rack(kind: u64,x: f64,p: ShopPalette) needs { Gl } {
+    casing(x,340.0,109.0,260.0,p.trim)
+    for j in 0..3 {
+        let y = 182.0+j.to_f64()*131.0
+        shop_fade(x-98.0,y-79.0,196.0,128.0,p.steel,p.trim)
+        if kind == 3 {
+            display_gun(x,y-8.0,0.68,p.edge)
+            display_gun(x,y+24.0,0.45,0xb2b5b2)
+        } else {
+            for k in [-1.0f64,1.0] {
+                let u = x+k*46.0
+                if kind == 2 {
+                    casing(u,y+6.0,40.0,32.0,p.edge)
+                    deck_frame(u,y-22.0,16.0,6.0,2.0,p.trim)
+                    deck_frame(u,y+8.0,6.0,17.0,1.0,0x1b9a74)
+                    deck_frame(u,y+8.0,17.0,6.0,1.0,0x1b9a74)
+                } else {
+                    let c: u32 = if k > 0.0 { 0x53bcf3 } else { 0xffb65b }
+                    hex_panel(u,y-2.0,44.0,0x091421)
+                    hex_panel(u,y-4.0,41.0,p.edge)
+                    hex_panel(u,y-4.0,36.0,c)
+                    hex_panel(u,y-4.0,33.0,p.trim)
+                    hex_panel(u,y-4.0,24.0,p.steel)
+                    hex_panel(u,y-4.0,15.0,0x223141)
+                    disc(u,y-4.0,5.0,c,1.0,5)
+                }
+            }
+        }
+        casing(x,y+51.0,106.0,10.0,p.steel)
+        neon(x,y-66.0,68.0,if kind == 2 { p.lamp } else { 0xffb45f })
+    }
+    for s in [-1.0f64,1.0] {
+        casing(x+s*48.0,551.0,44.0,42.0,p.steel)
+        deck_frame(x+s*48.0,532.0,15.0,3.0,1.0,p.trim)
+    }
+}
+
+priv fn starlight_window(x: f64,y: f64,p: ShopPalette) needs { Gl } {
+    casing(x,y,142.0,111.0,p.steel)
+    deck_frame(x,y,132.0,100.0,27.0,0x07172e)
+    for i in 0..77 {
+        let u = (hash(i.to_u32(),1)%228).to_f64()-114.0
+        let v = (hash(i.to_u32(),87)%132).to_f64()-88.0
+        oval(x+u,y+v,0.9,0.9,0xcdedff)
+    }
+    for i in 0..3 {
+        let c = [0xc7ffffu32,0x65c7ff,0x2a75b7]
+        let d = i.to_f64()*6.0
+        skin_panel(x,y,1.0,c[i],[-129.0,74.0+d,-60.0,30.0+d,8.0,0.0+d,64.0,-17.0+d,131.0,-26.0+d,131.0,72.0,105.0,98.0,-103.0,98.0])
+    }
+    for i in 0..13 {
+        let u = (hash(i.to_u32(),7)%170).to_f64()-62.0
+        limb(x+u,y+58.0-u*0.3,x+u+18.0,y+52.0-u*0.3,2.3,0x6574ddff)
+    }
+    for j in [-1.0f64,1.0] { limb(x+j*94.0,y-82.0,x+j*94.0,y+82.0,3.0,0x48657a) }
+    limb(x-117.0,y-26.0,x+117.0,y-26.0,3.0,0x27374a)
+}
+
+priv fn shop_shell(kind: u64,p: ShopPalette) needs { Gl } {
+    shop_fade(0.0,0.0,1600.0,602.0,p.wall,p.trim)
+    for j in 0..8 {
+        let u = j.to_f64()*200.0
+        deck_frame(u+100.0,309.0,99.0,265.0,14.0,p.wall)
+        for k in [u+13.0,u+187.0] {
+            for v in [78.0f64,231.0,410.0] { oval(k,v,2.7,2.7,0x8009131c) }
+        }
+    }
+    shop_fade(0.0,569.0,1600.0,231.0,p.trim,p.floor)
+    for i in 0..15 {
+        let d = (i.to_f64()-7.0)*128.0
+        limb(800.0+d*0.66,569.0,800.0+d*1.4,800.0,1.25,0x9009111d)
+    }
+    for y in [591.0f64,623.0,669.0,731.0,797.0] {
+        deck_frame(800.0,y,800.0,1.25,0.0,0x9508111a)
+        deck_frame(800.0,y+2.0,800.0,0.65,0.0,0x449fcbcb)
+    }
+    for s in [-1.0f64,1.0] {
+        let x = 800.0+s*661.0
+        skin_panel(800.0,0.0,s,p.trim,[517.0,11.0,800.0,0.0,800.0,734.0,517.0,569.0])
+        stock_rack(kind,x,p)
+        for u in [x-111.0,x+111.0] { casing(u,333.0,10.0,284.0,p.steel) }
+        limb(x-s*124.0,116.0,x-s*124.0,382.0,3.0,p.lamp)
+        skin_panel(800.0,0.0,s,p.steel,[800.0,7.0,800.0,145.0,644.0,7.0])
+        limb(800.0+s*674.0,12.0,800.0+s*790.0,117.0,6.0,p.edge)
+        for i in 0..22 {
+            let v = 680.0+i.to_f64()*5.6
+            let u = 800.0+s*(562.0-(v-680.0)*0.95)
+            limb(u,v,800.0+s*800.0,v,1.8,0x08131d)
+        }
+        limb(800.0+s*551.0,680.0,800.0+s*436.0,799.0,3.0,p.edge)
+        for u in [x,800.0+s*332.0] {
+            for n in 0..14 {
+                let w = n.to_f64()*4.0
+                deck_frame(u,694.0,12.0+w,104.0,8.0,0x05ffb765)
+            }
+        }
+    }
+    for i in 0..10 {
+        let x = 314.0+i.to_f64()*108.0
+        casing(x,502.0,52.0,67.0,p.steel)
+        if i%3 == 0 {
+            casing(x,503.0,46.0,57.0,p.trim)
+            for k in 0..6 {
+                deck_frame(x,487.0+9.0*k.to_f64(),31.0,2.5,1.0,p.steel)
+            }
+            neon(x,466.0,11.0,p.lamp)
+            continue
+        }
+        for j in 0..3 {
+            let y = 466.0+j.to_f64()*36.0
+            casing(x,y,45.0,16.0,p.steel)
+            deck_frame(x,y-6.0,19.0,2.8,1.0,p.trim)
+        }
+    }
+    casing(800.0,425.0,545.0,14.0,p.edge)
+    if kind == 1 {
+        starlight_window(1150.0,224.0,p)
+        for i in 0..2 {
+            let x = 312.0+26.0*i.to_f64()
+            let y = 224.0+i.to_f64()*23.0
+            for k in 0..3 {
+                let r = 12.0-k.to_f64()*4.0
+                let colors = [0x241921u32,0xbc6435,0xffbe6a]
+                limb(x,412.0,x,y,r,colors[k])
+                limb(x,y,x+114.0,y,r,colors[k])
+                limb(x+114.0,y,x+114.0,35.0,r,colors[k])
+            }
+            for v in [90.0f64,164.0] { casing(x+114.0,v,15.0,5.0,p.steel) }
+        }
+        casing(692.0,330.0,315.0,72.0,0x17252c)
+        for i in 0..20 {
+            let x = 406.0+i.to_f64()*30.0
+            let c: u32 = if i%4 == 0 { 0xffa145 } else { 0xbdc4b9 }
+            limb(x,282.0,x,337.0+(i%4).to_f64()*12.0,3.2,c)
+            oval(x,282.0,7.4,7.4,c)
+            oval(x,282.0,4.0,4.0,0x17252c)
+        }
+        desk_unit(1243.0,394.0,59.0)
+    } else if kind == 2 {
+        for x in [1150.0f64,1260.0] {
+            casing(x,287.0,51.0,121.0,p.edge)
+            shop_fade(x-43.0,177.0,86.0,220.0,0x17645f,0x6ac796)
+            foliage(x,361.0,0.89)
+            neon(x,183.0,37.0,p.lamp)
+        }
+        foliage(342.0,364.0,1.38)
+        for i in 0..6 {
+            let x = 452.0+i.to_f64()*40.0
+            let h = 18.0+8.0*(i%3).to_f64()
+            casing(x,409.0-h,15.0,h,p.edge)
+            deck_frame(x,404.0-h,15.0,5.0,1.0,0x239572)
+            casing(x,407.0-2.0*h,9.0,4.0,p.trim)
+        }
+    } else {
+        for s in [-1.0f64,1.0] {
+            for j in 0..3 {
+                let x = 800.0+s*(397.0+j.to_f64()*42.0)
+                limb(x,51.0,x-s*124.0,391.0,11.0,p.trim)
+                limb(x,51.0,x-s*124.0,391.0,6.0,p.steel)
+                casing(x,384.0,12.0,24.0,0xc88536)
+                oval(x,359.0,10.0,12.0,p.lamp)
+            }
+        }
+    }
+    casing(800.0,18.0,806.0,32.0,p.trim)
+    for x in [324.0f64,636.0,964.0,1276.0] {
+        casing(x,41.0,91.0,18.0,p.steel)
+        neon(x,45.0,72.0,0xffde9c)
+        skin_panel(x,47.0,1.0,0x0effe7a5,[-68.0,0.0,68.0,0.0,192.0,531.0,-192.0,531.0])
+    }
+}
+
+
+priv fn bake_shop(kind: u64) needs { Gl } {
+    bake_station_tile(91,8,4,1000,0.0,0.0,1.25,kind)
+}
+
+priv fn shop_set(kind: u64) needs { Gl } {
+    let p = shop_palette(kind)
+    shop_shell(kind,p)
+    casing(800.0,164.0,207.0,83.0,p.trim)
+    let name: u64 = if kind == 1 { 35 } else if kind == 2 { 42 } else { 43 }
+    let title = if kind == 1 { "S H I E L D   R E P A I R" } else if kind == 2 { "M E D I C A L" } else { "A R M O U R Y" }
+    station_text(name,800.0,141.0,if kind == 3 { 60.0 } else { 77.0 },0xfff4da)
+    chart_text(title,800.0,194.0,2.2,p.lamp)
+    neon(800.0,244.0,140.0,p.lamp)
+    oval(800.0,701.0,172.0,25.0,0x990b1222)
+    for j in 0..20 {
+        let d = j.to_f64()
+        deck_frame(800.0,750.0,10.0+d*4.0,49.0,6.0,p.lamp|0x07000000)
+    }
+    casing(800.0,674.0,143.0,29.0,p.trim)
+    casing(800.0,600.0,108.0,76.0,p.steel)
+    for s in [-1.0f64,1.0] {
+        casing(800.0+94.0*s,608.0,28.0,63.0,p.edge)
+        casing(800.0+94.0*s,611.0,21.0,48.0,p.steel)
+        for k in 0..4 { deck_frame(800.0+94.0*s,631.0-k.to_f64()*9.0,15.0,2.0,1.0,p.trim) }
+    }
+    casing(800.0,604.0,44.0,57.0,p.trim)
+    casing(800.0,604.0,21.0,45.0,p.steel)
+    deck_frame(800.0,604.0,8.0,36.0,3.0,p.lamp)
+    casing(800.0,517.0,144.0,23.0,p.edge)
+    casing(800.0,519.0,67.0,16.0,p.trim)
+    neon(800.0,518.0,49.0,p.lamp)
+    neon(800.0,680.0,62.0,p.lamp)
+    shop_person(0,513.0,737.0,1.0)
+    shop_person(kind,1093.0,737.0,if kind == 3 { 1.06 } else { 0.96 })
+}
+
+priv fn helix_light(x: f64,y: f64,r: f64,t: f64) needs { Gl } {
+    for j in 0..38 {
+        let f = j.to_f64()/38.0
+        let d = r*0.52*std.f64.sin(f*8.6+t)
+        let e = r*0.52*std.f64.sin((f+1.0/38.0)*8.6+t)
+        let v = y-r+2.0*r*f
+        if j%2 == 0 { limb(x-d,v,x+d,v,1.65,0x85f7bd) }
+        for s in [-1.0f64,1.0] {
+            limb(x+d*s,v,x+e*s,v+2.0*r/38.0,4.0,if s < 0.0 { 0xe1ffda } else { 0x5dff9f })
+        }
+    }
+}
+
+priv fn shop_view(kind: u64,t: f64,w: f64,h: f64,s: f64) needs { Gl } {
+    let scale = std.f64.min(w/800.0,(h-48.0*s)/400.0)
+    Gl.translate(-800.0*scale,-400.0*scale-44.0*s,0.0)
+    Gl.scale(scale,scale,1.0)
+    Gl.enable(0x0de1)
+    Gl.bind(0x0de1,91)
+    Gl.begin(7)
+    paint(0xffffff)
+    patch(0.0,0.0,1600.0,800.0,0.0,0.0,2000.0/2048.0,1000.0/2048.0)
+    Gl.end()
+    Gl.disable(0x0de1)
+    let c = shop_palette(kind).lamp
+    let y = 378.0+4.0*std.f64.sin(t*1.9)
+    Gl.blend(0x0302,1)
+    disc(800.0,y,123.0,c,0.17,5)
+    disc(800.0,495.0,48.0,c,0.24,5)
+    Gl.blend(0x0302,0x0303)
+    if kind == 1 {
+        hex_panel(800.0,y,109.0,0x0a1a2b)
+        hex_panel(800.0,y,104.0,0x90bec6)
+        hex_panel(800.0,y,98.0,0x113449)
+        hex_panel(800.0,y,92.0,0x50faff)
+        hex_panel(800.0,y,88.0,0x0c5362)
+        for j in 0..7 {
+            for k in 0..7 {
+                let u = (j.to_f64()-3.0)*23.4
+                let v = (k.to_f64()-3.0)*27.02+if j%2 == 0 { 13.51 } else { 0.0 }
+                if std.f64.hypot(u,v) > 69.0 { continue }
+                hex_panel(800.0+u,y+v,15.6,c)
+                hex_panel(800.0+u,y+v,14.3,if std.f64.sin(t*2.1+v*0.041) > 0.65 { 0x17969e } else { 0x10556a })
+            }
+        }
+        for i in 0..6 {
+            let a = i.to_f64()*1.04719755
+            let x = 800.0+101.0*std.f64.cos(a)
+            let v = y+101.0*std.f64.sin(a)
+            deck_frame(x,v,9.0,9.0,3.0,0x243943)
+            oval(x,v,4.0,4.0,c)
+        }
+    } else if kind == 2 {
+        deck_frame(800.0,376.0,111.0,113.0,33.0,0xbc083637)
+        disc(800.0,y,94.0,c,0.25,6)
+        helix_light(800.0,y,100.0,t)
+    }
+    else {
+        deck_frame(800.0,y,164.0,83.0,17.0,0x90ff8833)
+        deck_frame(800.0,y,161.0,80.0,15.0,0xe51b1722)
+        display_gun(800.0,y,1.12,c)
+        deck_frame(800.0,y+61.0*std.f64.sin(t),148.0,1.6,0.5,0xbafff0aa)
+    }
+    Gl.blend(0x0302,1)
+    for i in 0..22 {
+        let d = t*0.24+(hash(i.to_u32(),18)%1000).to_f64()*0.001
+        let f = d-d.to_u64().to_f64()
+        let x = 690.0+(hash(i.to_u32(),25)%220).to_f64()
+        disc(x,490.0-f*209.0,2.6,c,0.8*std.f64.sin(f*3.14159),5)
+    }
+    disc(800.0,498.0,27.0,c,0.38+0.13*std.f64.sin(t*2.6),5)
+    Gl.blend(0x0302,0x0303)
+}

@@ -3,13 +3,7 @@ namespace meadow
 @derive(Copy) priv struct Drag { priv left: bool,priv active: bool, priv fire: bool, priv moved: bool, priv x: i32, priv y: i32 }
 
 priv extern service Win {
-    fn image_start(mut token: u64,@ptr options: [u64],output: u64) -> i32 = "GdiplusStartup"
-    fn image_stop(token: u64) = "GdiplusShutdown"
-    fn image_open(@ptr file: [u16],mut bitmap: u64) -> i32 = "GdipCreateBitmapFromFile"
-    fn image_close(bitmap: u64) -> i32 = "GdipDisposeImage"
-    fn image_lock(bitmap: u64,@ptr area: [i32],mode: u32,format: i32,@ptr mut data: [u64]) -> i32 = "GdipBitmapLockBits"
-    fn image_unlock(bitmap: u64,@ptr mut data: [u64]) -> i32 = "GdipBitmapUnlockBits"
-    fn image_copy(@ptr mut dest: [u8],source: u64,bytes: u64) = "RtlMoveMemory"
+
     fn smooth_text(dc: u64,@ptr title: [u16],count: i32,@ptr mut rect: [i32],flags: u32) -> i32 = "DrawTextW"
     fn graphics_alert(hwnd: u64,@ptr text: [u16],@ptr title: [u16],flags: u32) -> i32 = "MessageBoxW"
     fn memory_dc(dc: u64) -> u64 = "CreateCompatibleDC"

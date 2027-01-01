@@ -60,3 +60,7 @@ Show fallen characters through their pose and animation. Never add an X marker t
 ## Zoomed-out rendering
 
 Apply anti-aliasing and smooth subpixel movement to all new artwork by default. Use the filtered character atlas for moving actors and cached mipmaps for static scenery. Keep full detail at close zoom. Invalidate scenery caches when their content changes.
+
+## Modular artwork
+
+Build new scenes from reusable shapes and small components drawn in Blood. Vary the layout, palette, lighting, furnishings, character features and equipment to give each location its own identity. Keep full-scene images as design references. For station interiors, extend the shared fixtures and characters in shop_set.blood and shop_people.blood. Cache static artwork separately from animated displays and preserve existing shop IDs in saved games.

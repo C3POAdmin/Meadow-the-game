@@ -333,12 +333,12 @@ priv fn draw_deck(cx: f64,cy: f64,half_w: f64,half_h: f64) needs { Gl } {
 
 // The overview and the centre pad share a tiled, supersampled texture builder.
 priv fn bake_deck() needs { Gl } {
-    bake_station_tile(90,8,6,1472,0.0,0.0,1.0)
+    bake_station_tile(90,8,6,1472,0.0,0.0,1.0,0)
     let bay = room(12)
-    bake_station_tile(94,8,8,2048,bay.x-128.0,bay.y-128.0,8.0)
+    bake_station_tile(94,8,8,2048,bay.x-128.0,bay.y-128.0,8.0,0)
 }
 
-priv fn bake_station_tile(id: u32,cols: u64,rows: u64,height: u64,left: f64,top: f64,density: f64) needs { Gl } {
+priv fn bake_station_tile(id: u32,cols: u64,rows: u64,height: u64,left: f64,top: f64,density: f64,shop: u64) needs { Gl } {
     let pixels = Vec.filled<u8>(2048*2048*4,0)
     let tile = Vec.filled<u8>(512*512*4,0)
     for row in 0..rows {
@@ -356,7 +356,8 @@ priv fn bake_station_tile(id: u32,cols: u64,rows: u64,height: u64,left: f64,top:
             let v = top+y.to_f64()/density
             Gl.scale(2.0*density,2.0*density,1.0)
             Gl.translate(-u,-v,0.0)
-            if id == 94 {
+            if shop != 0 { shop_set(shop) }
+            else if id == 94 {
                 let bay = room(12)
                 docking_hall(bay.x,128.0)
                 docked_shuttle(bay.x,bay.y)

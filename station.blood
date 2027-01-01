@@ -21,7 +21,7 @@ priv struct Deck {
     priv zoom: f64
     priv x: f64
     priv y: f64
-    priv inside: bool
+    priv shop: u64
     priv down: bool
     priv dragged: bool
     priv start_x: f64
@@ -37,7 +37,7 @@ priv fn aisle_x(i: u64) -> f64 { 80.0+440.0*i.to_f64() }
 priv fn aisle_y(i: u64) -> f64 { 86.0+332.0*i.to_f64() }
 
 priv fn new_deck() -> Deck {
-    Deck { people: [],zoom: 1.0,x: 960.0,y: 736.0,inside: false,down: false,dragged: false,
+    Deck { people: [],zoom: 1.0,x: 960.0,y: 736.0,shop: 0,down: false,dragged: false,
         start_x: 0.0,start_y: 0.0,anchor_x: 0.0,anchor_y: 0.0,clock: 0.0 }
 }
 
@@ -48,6 +48,11 @@ priv fn new_deck() -> Deck {
 priv fn room(id: u64) -> Facility {
     if id == 12 { return Facility { x: 960.0,y: 1278.0,rx: 924.0,ry: 146.0 } }
     Facility { x: aisle_x(id%4)+220.0,y: aisle_y(id/4)+166.0,rx: 176.0,ry: 116.0 }
+}
+
+// Save value 1 remains the original Aegis interior.
+priv fn shop_for(id: u64) -> u64 {
+    match id { 2 => 1, 1 => 2, 3 => 3, _ => 0 }
 }
 
 priv fn facility(id: u64) -> (str,str) {
@@ -113,15 +118,15 @@ priv fn station_input(mut map: Chart,drag: Drag,w: f64,h: f64,mx: f64,my: f64,wh
         let dx = x-deck.start_x
         let dy = y-deck.start_y
         if std.f64.hypot(dx,dy) > 5.0 { deck.dragged = true }
-        if deck.dragged && !deck.inside {
+        if deck.dragged && deck.shop == 0 {
             deck.x = deck.anchor_x-dx/(deck_fit()*deck.zoom)
             deck.y = deck.anchor_y-dy/(deck_fit()*deck.zoom)
         }
         if !drag.left {
             deck.down = false
             if !deck.dragged {
-                if deck.inside {
-                    if bottom <= 90.0 && std.f64.abs(x) < 175.0 { deck.inside = false }
+                if deck.shop != 0 {
+                    if bottom <= 90.0 && std.f64.abs(x) < 175.0 { deck.shop = 0 }
                 } else if bottom <= 90.0 {
                     for port in 0..3 {
                         if std.f64.abs(x-landing_pad(port)) < 100.0 {
@@ -130,10 +135,10 @@ priv fn station_input(mut map: Chart,drag: Drag,w: f64,h: f64,mx: f64,my: f64,wh
                             return depart(mut map,dock_world(port))
                         }
                     }
-                } else if top > 84.0 && deck_hit(deck,mx,my,scale) == 2 { deck.inside = true }
+                } else if top > 84.0 { deck.shop = shop_for(deck_hit(deck,mx,my,scale)) }
             }
         }
-    } else if !deck.inside && wheel != 1.0 {
+    } else if deck.shop == 0 && wheel != 1.0 {
         if wheel <= 0.0 {
             deck.zoom = 1.0
             deck.x = 960.0

@@ -47,6 +47,7 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>,name: u6
     let map = run.map.clone()
     let signs_ready = false
     let deck_ready = false
+    let cached_shop: u64 = 0
     let bag = run.bag.clone()
     let departure = last
     let world = run.world
@@ -237,7 +238,7 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>,name: u6
                 audio.corridor = load_words("assets\\Corridor.pcm")
                 deck_ready = station_images() && signs_ready
                 if !deck_ready {
-                    profile_warning("Station graphics unavailable. Check Aegis.png in the assets folder.")
+                    profile_warning("Station graphics unavailable. Could not prepare the deck or shop signs.")
                     recenter(mut map,world)
                     continue
                 }
@@ -251,7 +252,11 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>,name: u6
                 departure = last
                 continue
             }
-            audio.hall = if map.deck.inside { 0.022 } else { chatter_gain(map.deck.zoom) }
+            if map.deck.shop != 0 && map.deck.shop != cached_shop {
+                bake_shop(map.deck.shop)
+                cached_shop = map.deck.shop
+            }
+            audio.hall = if map.deck.shop != 0 { 0.022 } else { chatter_gain(map.deck.zoom) }
             playback(mut output,mut audio,1.0)
             audio.hall = 0.0
             station_view(map.deck,w,h,mx,my,target)

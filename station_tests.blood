@@ -48,9 +48,13 @@ test "station generated deck and shop render at overview and full zoom" {
         let sample = Vec.filled<u8>(4,0)
         Gl.read_pixels(640,368,1,1,0x1908,0x1401,mut sample)
         assert sample[1] > 20 && sample[1] > sample[0]
-        deck.inside = true
-        station_view(deck,640.0,360.0,0.0,0.0,false)
-        deck.inside = false
+        for kind in 1..4 {
+            deck.shop = kind
+            bake_shop(kind)
+            station_view(deck,640.0,360.0,0.0,0.0,false)
+            assert Gl.last_error() == 0
+        }
+        deck.shop = 0
         deck.x = 0.0
         deck.zoom = deck_limit()
         station_view(deck,640.0,360.0,0.0,0.0,false)
@@ -76,16 +80,19 @@ test "station drag stays outside and click opens Aegis across a save" {
     drag.left = false
     drag.fire = false
     let _ = station_input(mut run.map,drag,862.0,578.0,95.0,-302.0,1.0,0.01)
-    assert !run.map.deck.inside && run.map.deck.x > 960.0
+    assert run.map.deck.shop == 0 && run.map.deck.x > 960.0
     drag.fire = true
     let _ = station_input(mut run.map,drag,862.0,578.0,138.0,-302.0,1.0,0.01)
-    assert run.map.deck.inside
-    let .Some(restored) = open_run(encode_run(run),0) else {
-        assert false
-        return
+    assert run.map.deck.shop == 1
+    for kind in 1..4 {
+        run.map.deck.shop = kind
+        let .Some(restored) = open_run(encode_run(run),0) else {
+            assert false
+            return
+        }
+        assert docked(restored.map) && restored.map.deck.shop == kind
+        assert restored.map.deck.x == run.map.deck.x
     }
-    assert docked(restored.map) && restored.map.deck.inside
-    assert restored.map.deck.x == run.map.deck.x
 }
 
 
@@ -287,4 +294,21 @@ test "station outer walkways encircle all facilities above a full width hangar" 
     }
     assert room(1).x-room(0).x-room(1).rx-room(0).rx == 88.0
     assert room(4).y-room(0).y-room(4).ry-room(0).ry == 100.0
+}
+
+test "station shops share entry and return controls with legacy Aegis save" {
+    assert shop_for(2) == 1
+    for id in 0..13 {
+        let map = chart_at(42)
+        let r = room(id)
+        map.deck.x = r.x
+        map.deck.y = r.y
+        let click = Drag { left: false,active: false,fire: true,moved: false,x: 862,y: 578 }
+        let _ = station_input(mut map,click,862.0,578.0,0.0,0.0,1.0,0.01)
+        assert map.deck.shop == shop_for(id)
+        assert (map.deck.shop != 0) == (id >= 1 && id <= 3)
+        click.y = 1108
+        let _ = station_input(mut map,click,862.0,578.0,0.0,530.0,1.0,0.01)
+        assert map.deck.shop == 0
+    }
 }

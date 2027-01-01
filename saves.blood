@@ -173,7 +173,7 @@ priv fn encode_run(run: Run) -> Vec<u64> {
     store_pool(mut data,run.bag.skill,skills())
     store_pool(mut data,run.bag.puzzle,puzzles())
     if docked(map) {
-        data.push(flag(map.deck.inside))
+        data.push(map.deck.shop)
         for v in [map.deck.x,map.deck.y,map.deck.zoom] { data.push(std.f64.to_bits(v)) }
     }
     data
@@ -251,7 +251,7 @@ priv fn open_run(move data: Vec<u64>,fresh: u64) -> Option<Run> {
     run.bag.skill = read_pool(mut r,skills())
     run.bag.puzzle = read_pool(mut r,puzzles())
     if docked(run.map) {
-        run.map.deck.inside = take_word(mut r) == 1
+        run.map.deck.shop = bounded(mut r,3)
         run.map.deck.x = take_real(mut r)
         run.map.deck.y = take_real(mut r)
         run.map.deck.zoom = clamp(take_real(mut r),1.0,deck_limit())

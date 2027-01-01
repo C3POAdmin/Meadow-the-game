@@ -14,7 +14,6 @@
           <Directory Id="ArtFolder" Name="assets">
             <Component Id="StationArt" Guid="AB47711C-1F66-49EA-B4F8-C352E59CC535">
               <File Id="StationVoices" Source="assets\Corridor.pcm" />
-              <File Id="AegisArt" Source="assets\Aegis.png" />
               <RegistryValue Root="HKCU" Key="Software\C3POAdmin\Meadow" Name="StationArt"
                              Type="integer" Value="1" KeyPath="yes" />
               <RemoveFolder Id="EmptyArtFolder" On="uninstall" />

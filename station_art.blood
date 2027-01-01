@@ -14,13 +14,13 @@ priv fn deck_frame(x: f64,y: f64,w: f64,h: f64,corner: f64,tint: u32) needs { Gl
     Gl.end()
 }
 
-priv fn station_picture(id: u32,tint: u32) needs { Gl } {
+priv fn station_overview() needs { Gl } {
     Gl.enable(0x0de1)
-    Gl.bind(0x0de1,id)
+    Gl.bind(0x0de1,90)
     Gl.begin(7)
-    paint(tint)
-    let w = if id == 90 { 1920.0 } else { 1672.0 }
-    let h = if id == 90 { 1472.0 } else { 941.0 }
+    paint(0xffffff)
+    let w = 1920.0
+    let h = 1472.0
     patch(0.0,0.0,w,h,0.0,0.0,w/2048.0,h/2048.0)
     Gl.end()
     Gl.disable(0x0de1)
@@ -82,31 +82,17 @@ priv fn station_view(deck: Deck,w: f64,h: f64,mx: f64,my: f64,target: bool) need
     let bottom = (h-my)/s
     let top = (h+my)/s
     let pulse = 0.5+0.5*std.f64.sin(deck.clock*2.5)
-    let hot: u64 = if !deck.inside && !deck.dragged && bottom > 90.0 && top > 84.0 {
+    let hot: u64 = if deck.shop == 0 && !deck.dragged && bottom > 90.0 && top > 84.0 {
         deck_hit(deck,mx,my,s)
     } else { 99 }
     Gl.translate(w,h,0.0)
-    if deck.inside {
-        let scale = std.f64.min(w/836.0,h/470.5)
-        Gl.scale(scale,scale,1.0)
-        Gl.translate(-836.0,-470.5,0.0)
-        station_picture(91,0xffffff)
-        // Reflections and suspended particles around the active shield.
-        Gl.blend(0x0302,1)
-        disc(831.0,425.0,122.0,0x18eaff,0.055+pulse*0.095,5)
-        disc(831.0,692.0,60.0,0x21baff,0.08+pulse*0.08,5)
-        for i in 0..32 {
-            let t = deck.clock*0.28+(hash(i.to_u32(),77)%1000).to_f64()/1000.0
-            let u = t-t.to_u64().to_f64()
-            let px = 758.0+(hash(i.to_u32(),21)%148).to_f64()+5.0*std.f64.sin(t*9.0)
-            disc(px,490.0-u*185.0,1.8,0x9dfbff,0.82*std.f64.sin(u*3.14159),5)
-        }
-        Gl.blend(0x0302,0x0303)
+    if deck.shop != 0 {
+        shop_view(deck.shop,deck.clock,w,h,s)
     } else {
         Gl.scale(s*deck_fit()*deck.zoom,s*deck_fit()*deck.zoom,1.0)
         Gl.translate(-deck.x,-deck.y,0.0)
         let scale = s*deck_fit()*deck.zoom
-        if scale <= 1.0 { station_picture(90,0xffffff) }
+        if scale <= 1.0 { station_overview() }
         else { draw_deck(deck.x,deck.y,w/scale,h/scale) }
         if hot != 99 { illuminate(hot,pulse) }
         // Keep the player's shuttle in its flight colours even during bay hover.
@@ -121,19 +107,23 @@ priv fn station_view(deck: Deck,w: f64,h: f64,mx: f64,my: f64,target: bool) need
             Gl.disable(0x0de1)
         }
         visitors(deck,w,h,s*deck_fit()*deck.zoom)
-        let repair = room(2)
         let size = 1.0/(deck_fit()*deck.zoom)
-        Gl.translate(repair.x,repair.y+repair.ry-18.0-12.0*size,0.0)
-        Gl.scale(size,size,1.0)
-        deck_frame(0.0,0.0,64.0,18.0,6.0,0xf009201a)
-        disc(-39.0,0.0,5.0,0x8effaf,0.7+0.3*pulse,5)
-        station_text(37,9.0,0.0,16.0,0xa9ffd0)
+        for id in 0..12 {
+            if shop_for(id) == 0 { continue }
+            let r = room(id)
+            Gl.reset()
+            Gl.translate(w+(r.x-deck.x)*scale,h+(r.y+r.ry-18.0-12.0*size-deck.y)*scale,0.0)
+            Gl.scale(s,s,1.0)
+            deck_frame(0.0,0.0,64.0,18.0,6.0,0xf009201a)
+            disc(-39.0,0.0,5.0,0x8effaf,0.7+0.3*pulse,5)
+            station_text(37,9.0,0.0,16.0,0xa9ffd0)
+        }
     }
     Gl.reset()
     Gl.translate(w,h,0.0)
     Gl.scale(s,s,1.0)
     let y = h/s
-    if deck.inside {
+    if deck.shop != 0 {
         station_button(34,0.0,y-48.0,175.0,bottom <= 90.0 && std.f64.abs(mx/s) < 175.0)
     } else {
         Gl.begin(7)
@@ -148,7 +138,7 @@ priv fn station_view(deck: Deck,w: f64,h: f64,mx: f64,my: f64,target: bool) need
         station_text(28,192.0,-y+42.0,21.0,0x94c4ae)
         station_text(if hot == 99 { 26 } else if hot == 12 { 40 } else { hot*2 },-662.0,y-60.0,29.0,if hot == 99 { 0xc7f9e0 } else { 0xffe66a })
         station_text(if hot == 99 { 27 } else if hot == 12 { 41 } else { hot*2+1 },-662.0,y-26.0,21.0,0x9ac7b1)
-        station_text(if hot == 99 { 39 } else if hot == 2 { 29 } else { 36 },-328.0,y-46.0,21.0,if hot == 2 { 0xffeb76 } else { 0x8eb8a3 })
+        station_text(if hot == 99 { 39 } else if shop_for(hot) != 0 { 29 } else { 36 },-328.0,y-46.0,21.0,if shop_for(hot) != 0 { 0xffeb76 } else { 0x8eb8a3 })
         station_text(30,76.0,y-46.0,18.0,0x99baa9)
         for i in 0..3 {
             station_button(31+i,landing_pad(i),y-46.0,100.0,bottom <= 90.0 && std.f64.abs(mx/s-landing_pad(i)) < 100.0)
