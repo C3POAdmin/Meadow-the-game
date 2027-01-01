@@ -50,7 +50,53 @@ priv fn place_supply(mut e: Actor,blocks: [Block],player_x: f64) {
     e.drop_y = e.y
 }
 
-priv fn flight_time() -> f64 { 0.52 }
+priv fn flight_time() -> f64 { 1.0 }
+
+priv fn token_phase(age: f64) -> f64 {
+    let cycles = std.f64.max(0.0,age-flight_time())/2.0
+    cycles-cycles.to_u64().to_f64()
+}
+
+priv fn token_burst(age: f64) -> f64 {
+    let phase = token_phase(age)
+    let distance = std.f64.min(phase,1.0-phase)
+    let t = clamp(1.0-distance/0.16,0.0,1.0)
+    t*t*(3.0-2.0*t)
+}
+
+priv fn token_opacity(age: f64) -> u8 {
+    let wave = 0.5+0.5*std.f64.cos(6.283185307179586*token_phase(age))
+    (166.0+89.0*wave+0.5).to_u8()
+}
+
+priv fn token_radius(age: f64) -> f64 {
+    let t = std.f64.min(1.0,age/flight_time())
+    10.0+6.0*t+5.0*t*t*t*token_burst(age)
+}
+
+priv fn token_sparkles(e: Actor,burst: f64) needs { Gl } {
+    // Cross two filtered highlights per star. Stagger the flashes without using gameplay RNG.
+    Gl.enable(0x0de1)
+    Gl.bind(0x0de1,5)
+    Gl.blend(0x0302,1)
+    Gl.begin(7)
+    for i in 0..8 {
+        let k = i.to_f64()
+        let a = k*2.4+e.drop_x*0.1+e.drop_age*0.35
+        let d = 24.0+burst*6.0+(i%3).to_f64()*3.0
+        let x = e.drop_x+d*std.f64.cos(a)
+        let y = e.drop_y+d*std.f64.sin(a)
+        let shine = burst*(0.68+0.32*std.f64.sin(e.drop_age*19.0+k*4.0))
+        let r = 2.0+6.0*shine
+        let w = r*0.21
+        Gl.color(255,255,255,(255.0*shine).to_u8())
+        patch(x-w,y-r,2.0*w,2.0*r,0.0,0.0,1.0,1.0)
+        patch(x-r,y-w,2.0*r,2.0*w,0.0,0.0,1.0,1.0)
+    }
+    Gl.end()
+    Gl.blend(0x0302,0x0303)
+    Gl.disable(0x0de1)
+}
 
 priv fn arc(e: Actor,t: f64) -> (f64,f64) {
     (e.x+(e.drop_x-e.x)*t,e.y+(e.drop_y-e.y)*t-112.0*t*(1.0-t))
@@ -101,25 +147,30 @@ priv fn draw_supplies(group: [Actor]) needs { Gl } {
         if e.echo != .Empty {
             let t = e.echo_age/echo_time()
             let fade = (1.0-t)*(1.0-t)
-            disc(e.drop_x,e.drop_y,21.0+35.0*(1.0-fade),supply_color(e.echo),0.95*(1.0-t),6)
+            disc(e.drop_x,e.drop_y,24.0+52.0*(1.0-fade),supply_color(e.echo),0.95*(1.0-t),6)
             continue
         }
         if e.drop == .Empty || e.drop_age < flight_time() { continue }
-        let cycles = (e.drop_age-flight_time())/1.65
-        let phase = cycles-cycles.to_u64().to_f64()
-        disc(e.drop_x,e.drop_y,15.0+6.0*phase,supply_color(e.drop),0.52*(1.0-phase),6)
+        let phase = token_phase(e.drop_age)
+        let burst = token_burst(e.drop_age)
+        disc(e.drop_x,e.drop_y,18.0+18.0*phase,supply_color(e.drop),0.85*(1.0-phase)*(1.0-phase),6)
+        if burst > 0.0 {
+            disc(e.drop_x,e.drop_y,16.0+18.0*burst,supply_color(e.drop),burst,6)
+            token_sparkles(e,burst)
+        }
     }
     Gl.enable(0x0de1)
-    Gl.color(255,255,255,255)
     for e in group {
         if !e.fallen || e.drop == .Empty { continue }
         let t = std.f64.min(1.0,e.drop_age/flight_time())
         let (x,y) = arc(e,t)
-        let r = (10.0+6.0*t)*1.6
+        let r = token_radius(e.drop_age)*1.6
+        Gl.color(255,255,255,token_opacity(e.drop_age))
         Gl.bind(0x0de1,token_texture(e.drop))
         Gl.begin(7)
         patch(x-r,y-r,2.0*r,2.0*r,0.0,0.0,1.0,1.0)
         Gl.end()
     }
+    Gl.color(255,255,255,255)
     Gl.disable(0x0de1)
 }

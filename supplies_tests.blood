@@ -1,5 +1,19 @@
 namespace meadow
 
+test "token lands bright and bursts every two seconds" {
+    assert flight_time() == 1.0
+    assert token_opacity(0.0) == 255
+    assert token_opacity(flight_time()) == 255
+    assert token_opacity(2.0) == 166
+    assert token_opacity(3.0) == 255
+    assert token_opacity(4.0) == 166
+    assert token_radius(2.0) == 16.0
+    assert token_radius(3.0) == 21.0
+    assert token_burst(2.0) == 0.0
+    assert token_burst(3.0) == 1.0
+    assert token_burst(3.5) == 0.0
+}
+
 test "supplies damage and gradual scaling" {
     for id in 0..world_count() {
         let p = actor(.Soldier,0.0,0.0,0.0)
@@ -56,6 +70,8 @@ test "supplies roll once on death and persist until approached" {
         assert group[0].shield == 0
         group[0].x = group[1].drop_x
         for _ in 0..5 { move_group(mut group,blocks,mut rng,0.1,0.0,false,0.0,0.0,false,mut shots) }
+        assert group[0].shield == 0 && group[1].drop == .Shield
+        for _ in 0..2 { move_group(mut group,blocks,mut rng,0.1,0.0,false,0.0,0.0,false,mut shots) }
         assert group[0].shield == 12 && group[1].drop == .Empty
         break
     }
