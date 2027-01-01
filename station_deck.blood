@@ -172,15 +172,15 @@ priv fn furnish(id: u64,x: f64,y: f64) needs { Gl } {
         }
         desk_unit(x,y-76.0,82.0)
     } else if id == 11 {
-        deck_rotor(x,y,76.0)
-        for s in [-1.0f64,1.0] {
-            limb(x+s*10.0,y-32.0,x+s*64.0,y+26.0,13.0,0x648174)
-            deck_plate(x+s*29.0,y+20.0,9.0,42.0,0x395b4b)
-            deck_strip(x+s*29.0,y+61.0,6.0,1.6)
+        for j in 0..3 {
+            let u = x+(j.to_f64()-1.0)*97.0
+            deck_plate(u,y,42.0,87.0,0x1b3229)
+            for s in [-1.0f64,1.0] {
+                deck_rotor(u,y+s*44.0,32.0)
+                deck_strip(u+s*36.0,y,0.7,61.0)
+            }
+            desk_unit(u,y,27.0)
         }
-        deck_plate(x,y,20.0,81.0,0x577767)
-        deck_plate(x,y-29.0,13.5,29.0,0x102822)
-        deck_strip(x,y-43.0,9.0,1.0)
     } else {
         for side in [-1.0f64,1.0] {
             for j in 0..3 {
@@ -226,49 +226,62 @@ priv fn furnish(id: u64,x: f64,y: f64) needs { Gl } {
 }
 
 priv fn draw_deck(cx: f64,cy: f64,half_w: f64,half_h: f64) needs { Gl } {
-    deck_frame(836.0,461.0,814.0,451.0,66.0,0x476557)
-    deck_frame(836.0,461.0,811.0,448.0,65.0,0x0b1d18)
-    deck_frame(836.0,461.0,791.0,432.0,61.0,0x263f35)
-    deck_frame(836.0,461.0,777.0,424.0,56.0,0x102821)
-    for j in 0..16 {
-        for k in [44.0f64,878.0] {
-            let a = 160.0+j.to_f64()*90.0
-            deck_plate(a,k,41.0,18.0,0x1c382f)
-            for n in 0..11 {
-                deck_frame(a+(n.to_f64()-5.0)*6.0,k,1.6,11.0,0.4,0x091b16)
+    deck_frame(960.0,736.0,954.0,730.0,53.0,0x476557)
+    deck_frame(960.0,736.0,951.0,727.0,52.0,0x0b1d18)
+    deck_frame(960.0,736.0,925.0,700.0,29.0,0x253f35)
+    for j in 0..20 {
+        for y in [22.0f64,1450.0] {
+            let x = 105.0+j.to_f64()*90.0
+            deck_plate(x,y,43.0,13.5,0x213e32)
+            for n in 0..12 {
+                deck_frame(x+(n.to_f64()-5.5)*6.0,y,1.6,8.0,0.4,0x091b16)
             }
-            if j%3 == 0 { deck_strip(a,k,22.0,1.5) }
+            if j%3 == 0 { deck_strip(x,y,22.0,1.5) }
         }
     }
-    for x in [69.0f64,1603.0] {
-        for y in [77.0f64,844.0] { deck_rotor(x,y,39.0) }
-        for j in 0..8 {
-            let y = 161.0+j.to_f64()*85.0
-            deck_plate(x,y,18.0,40.0,0x20382f)
+    for x in [21.0f64,1899.0] {
+        for j in 0..15 {
+            let y = 102.0+j.to_f64()*90.0
+            deck_plate(x,y,12.5,43.0,0x20382f)
             deck_strip(x,y,1.35,21.0)
         }
     }
-    for x in [475.0f64,837.0,1198.0] {
-        for j in 0..31 {
-            let y = 80.0+j.to_f64()*25.0
-            deck_frame(x,y,19.0,12.15,1.0,0x1b322c)
-            for s in [-1.0f64,1.0] { deck_strip(x+s*16.0,y,0.4,3.0) }
-        }
-    }
-    for y in [317.0f64,600.0] {
-        for j in 0..56 {
-            let x = 121.0+j.to_f64()*26.0
-            deck_frame(x,y,12.7,21.5,1.5,0x1b322c)
-            for s in [-1.0f64,1.0] { deck_strip(x,y+s*18.0,3.0,0.45) }
-        }
-        for x in [475.0f64,837.0,1198.0] {
-            deck_frame(x,y,23.0,23.0,6.0,0x496454)
-            deck_frame(x,y,21.8,21.8,5.0,0x1c342b)
+    for j in 0..5 {
+        let x = aisle_x(j)
+        if std.f64.abs(cx-x) > half_w+45.0 { continue }
+        for k in 0..36 {
+            let y = 61.0+k.to_f64()*30.0
+            deck_frame(x,y,43.5,14.6,1.0,0x1b322c)
             for s in [-1.0f64,1.0] {
-                for u in [-1.0f64,1.0] { oval(x+s*17.0,y+u*17.0,1.2,1.2,0xa2c898) }
+                deck_strip(x+s*39.0,y,0.45,4.0)
+                deck_frame(x+s*29.0,y,0.52,14.5,0.2,0x365446)
             }
         }
     }
+    for i in 0..4 {
+        let y = aisle_y(i)
+        if std.f64.abs(cy-y) > half_h+51.0 { continue }
+        for j in 0..60 {
+            let x = 60.0+j.to_f64()*30.5
+            deck_frame(x,y,15.0,49.6,1.5,0x1b322c)
+            for s in [-1.0f64,1.0] {
+                deck_strip(x,y+s*45.0,4.0,0.55)
+                deck_frame(x,y+s*35.0,14.9,0.52,0.2,0x365446)
+            }
+        }
+        for j in 0..5 {
+            let x = aisle_x(j)
+            deck_frame(x,y,44.0,50.0,7.0,0x436354)
+            deck_frame(x,y,42.8,48.8,6.0,0x1c342b)
+            for s in [-1.0f64,1.0] {
+                for u in [-1.0f64,1.0] {
+                    deck_plate(x+s*36.0,y+u*42.0,5.0,5.0,0x2c4c40)
+                    oval(x+s*36.0,y+u*42.0,1.2,1.2,0xa2c898)
+                }
+            }
+        }
+    }
+    if cy+half_h >= 1128.0 { docking_hall(cx,half_w) }
     for id in 0..12 {
         let r = room(id)
         let x = r.x
@@ -303,7 +316,7 @@ priv fn draw_deck(cx: f64,cy: f64,half_w: f64,half_h: f64) needs { Gl } {
                     oval(px-7.0,y+t*(h-5.5),0.69,0.69,0x6c8f7c)
                 }
             }
-            if (s > 0.0 && id < 8) || (s < 0.0 && id >= 4) {
+            {
                 let b = y+s*(h-7.0)
                 deck_plate(x,b,32.0,10.8,0x0e211b)
                 for j in [-1.0f64,1.0] {
@@ -318,13 +331,18 @@ priv fn draw_deck(cx: f64,cy: f64,half_w: f64,half_h: f64) needs { Gl } {
 }
 
 
-// Build the overview once on arrival. Sample each deck pixel four times
-// before generating the smaller mip levels. Close views draw geometry directly.
+// The overview and the centre pad share a tiled, supersampled texture builder.
 priv fn bake_deck() needs { Gl } {
+    bake_station_tile(90,8,6,1472,0.0,0.0,1.0)
+    let bay = room(12)
+    bake_station_tile(94,8,8,2048,bay.x-128.0,bay.y-128.0,8.0)
+}
+
+priv fn bake_station_tile(id: u32,cols: u64,rows: u64,height: u64,left: f64,top: f64,density: f64) needs { Gl } {
     let pixels = Vec.filled<u8>(2048*2048*4,0)
     let tile = Vec.filled<u8>(512*512*4,0)
-    for row in 0..4 {
-        for col in 0..7 {
+    for row in 0..rows {
+        for col in 0..cols {
             let x = col*256
             let y = row*256
             projection(256.0,256.0)
@@ -334,14 +352,20 @@ priv fn bake_deck() needs { Gl } {
             Gl.begin(7)
             box(256.0,256.0,256.0,256.0,0x030809)
             Gl.end()
-            Gl.scale(2.0,2.0,1.0)
-            Gl.translate(-x.to_f64(),-y.to_f64(),0.0)
-            draw_deck(x.to_f64()+128.0,y.to_f64()+128.0,128.0,128.0)
+            let u = left+x.to_f64()/density
+            let v = top+y.to_f64()/density
+            Gl.scale(2.0*density,2.0*density,1.0)
+            Gl.translate(-u,-v,0.0)
+            if id == 94 {
+                let bay = room(12)
+                docking_hall(bay.x,128.0)
+                docked_shuttle(bay.x,bay.y)
+            } else { draw_deck(u+128.0,v+128.0,128.0,128.0) }
             Gl.read_pixels(0,0,512,512,0x1908,0x1401,mut tile)
             for j in 0..256 {
-                if y+j >= 941 { break }
+                if y+j >= height { break }
                 for i in 0..256 {
-                    let dst = 4*((940-y-j)*2048+x+i)
+                    let dst = 4*((height-1-y-j)*2048+x+i)
                     let src = 4*((510-2*j)*512+2*i)
                     for k in 0..3 {
                         let a = src+k
@@ -353,5 +377,5 @@ priv fn bake_deck() needs { Gl } {
             }
         }
     }
-    square_texture(90,2048,move pixels)
+    square_texture(id,2048,move pixels)
 }

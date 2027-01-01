@@ -24,15 +24,15 @@ test "station three radial routes reach Meridian and connect back" {
 
 test "station walkways clear and each room selects through zoom" {
     let deck = new_deck()
-    assert room_at(475.0,180.0) == 99
-    assert room_at(275.0,318.0) == 99
+    assert room_at(520.0,252.0) == 99
+    assert room_at(300.0,418.0) == 99
     assert room_at(100.0,65.0) == 99
-    for i in 0..12 {
+    for i in 0..13 {
         let r = room(i)
         assert room_at(r.x,r.y) == i
-        assert deck_hit(deck,r.x-836.0,r.y-470.5,1.0) == i
-        zoom_deck(mut deck,1.45,181.0,-298.0)
-        assert deck_hit(deck,181.0,-298.0,1.0) == 2
+        assert deck_hit(deck,(r.x-deck.x)*deck_fit(),(r.y-deck.y)*deck_fit(),1.0) == i
+        zoom_deck(mut deck,1.45,138.0,-302.0)
+        assert deck_hit(deck,138.0,-302.0,1.0) == 2
         deck = new_deck()
     }
 }
@@ -71,14 +71,14 @@ test "station drag stays outside and click opens Aegis across a save" {
     run.world = dock_world(2)
     run.group = inhabitants(run.world,district(run.world,44),mut run.rng)
     dock_at(mut run.map,world_count()+2)
-    let drag = Drag { left: true,active: false,fire: true,moved: false,x: 1046,y: 284 }
-    let _ = station_input(mut run.map,drag,862.0,578.0,184.0,-294.0,1.0,0.01)
+    let drag = Drag { left: true,active: false,fire: true,moved: false,x: 1000,y: 276 }
+    let _ = station_input(mut run.map,drag,862.0,578.0,138.0,-302.0,1.0,0.01)
     drag.left = false
     drag.fire = false
-    let _ = station_input(mut run.map,drag,862.0,578.0,120.0,-294.0,1.0,0.01)
-    assert !run.map.deck.inside && run.map.deck.x > 836.0
+    let _ = station_input(mut run.map,drag,862.0,578.0,95.0,-302.0,1.0,0.01)
+    assert !run.map.deck.inside && run.map.deck.x > 960.0
     drag.fire = true
-    let _ = station_input(mut run.map,drag,862.0,578.0,184.0,-294.0,1.0,0.01)
+    let _ = station_input(mut run.map,drag,862.0,578.0,138.0,-302.0,1.0,0.01)
     assert run.map.deck.inside
     let .Some(restored) = open_run(encode_run(run),0) else {
         assert false
@@ -183,17 +183,17 @@ test "station trapped visitor backs out then runs to rejoin" {
     let crowd = foot_traffic(0.0)
     let p = crowd[0]
     p.x = 300.0
-    p.y = 317.0
+    p.y = 418.0
     let block = crowd[1]
     block.x = 310.0
-    block.y = 317.0
+    block.y = 418.0
     let top = crowd[2]
     top.x = 300.0
-    top.y = 307.0
+    top.y = 408.0
     let bottom = crowd[3]
     bottom.x = 300.0
-    bottom.y = 327.0
-    let (x,y) = bypass_step(p,380.0,317.0,[p.clone(),block,top,bottom])
+    bottom.y = 428.0
+    let (x,y) = bypass_step(p,380.0,418.0,[p.clone(),block,top,bottom])
     assert x < p.x && y == p.y
     assert visitor_speed(80.0) > visitor_speed(10.0)
 }
@@ -275,4 +275,16 @@ test "station trapped visitors absorb contact jitter with a steady stance" {
             p = move q
         }
     }
+}
+
+test "station outer walkways encircle all facilities above a full width hangar" {
+    for x in 80..1841 {
+        for y in [86.0f64,418.0,750.0,1082.0] { assert room_at(x.to_f64(),y) == 99 }
+        assert room_at(x.to_f64(),1278.0) == 12
+    }
+    for y in 86..1083 {
+        for x in [80.0f64,520.0,960.0,1400.0,1840.0] { assert room_at(x,y.to_f64()) == 99 }
+    }
+    assert room(1).x-room(0).x-room(1).rx-room(0).rx == 88.0
+    assert room(4).y-room(0).y-room(4).ry-room(0).ry == 100.0
 }

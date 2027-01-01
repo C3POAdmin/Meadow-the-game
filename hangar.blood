@@ -1,0 +1,137 @@
+namespace meadow
+
+// Mirrored armour panels in local ship coordinates, with the nose toward the deck.
+priv fn skin_panel(x: f64,y: f64,s: f64,c: u32,points: [f64]) needs { Gl } {
+    Gl.begin(6)
+    paint(c)
+    for i in 0..(points.len()/2) {
+        Gl.point(x+s*points[2*i],y+points[2*i+1])
+    }
+    Gl.end()
+}
+
+priv fn docked_shuttle(x: f64,y: f64) needs { Gl } {
+    oval(x,y+16.0,72.0,72.0,0x51041212)
+    for s in [-1.0f64,1.0] {
+        skin_panel(x,y+7.0,s,0xa5031116,[0.0,-111.0,10.0,-100.0,97.0,46.0,97.0,81.0,0.0,96.0])
+        skin_panel(x,y,s,0x152839,[12.0,-67.0,98.0,54.0,96.0,80.0,12.0,73.0])
+        skin_panel(x,y,s,0x567ba4,[14.0,-61.0,96.0,55.0,94.0,77.0,15.0,70.0])
+        skin_panel(x,y,s,0xb1c8e4,[16.0,-58.0,94.0,54.0,88.0,53.0,19.0,-35.0])
+        skin_panel(x,y,s,0x304965,[36.0,-10.0,78.0,45.0,76.0,70.0,32.0,65.0])
+        skin_panel(x,y,s,0x7397b8,[41.0,1.0,74.0,45.0,73.0,57.0,39.0,53.0])
+        skin_panel(x,y,s,0xff8641,[72.0,24.0,96.0,55.0,94.0,77.0,76.0,75.0])
+        skin_panel(x,y,s,0xffc389,[72.0,24.0,96.0,55.0,90.0,55.0,74.0,34.0])
+        skin_panel(x,y,s,0x233c50,[76.0,58.0,95.0,60.0,95.0,64.0,76.0,62.0])
+        for i in 0..6 {
+            let u = x+s*(48.0+i.to_f64()*4.0)
+            limb(u,y+60.0,u,y+65.0,1.2,0x111f2d)
+            oval(u,y+52.0,0.63,0.63,0xd8eefb)
+        }
+        let engine = x+s*33.0
+        deck_plate(engine,y+44.0,12.0,45.0,0x253e54)
+        deck_plate(engine,y+42.0,10.4,38.0,0x7596b8)
+        deck_plate(engine,y+29.0,8.7,19.0,0x132939)
+        for i in 0..7 {
+            let v = y+15.0+i.to_f64()*4.6
+            deck_frame(engine,v,6.9,1.1,0.45,0x597c96)
+        }
+        deck_frame(engine,y+59.0,9.3,3.0,0.9,0xff8641)
+        deck_frame(engine,y+75.0,10.0,4.0,1.0,0x152639)
+        for i in 0..4 {
+            deck_frame(engine,y+83.0+i.to_f64()*3.0,11.0,1.0,0.4,0x54728c)
+        }
+        deck_frame(engine,y+94.0,9.0,2.0,1.0,0x70ffff)
+        disc(engine,y+96.0,11.0,0x44dfff,0.35,5)
+        skin_panel(x,y,s,0x1d374c,[0.0,-114.0,9.0,-103.0,29.0,61.0,24.0,90.0,0.0,93.0])
+        skin_panel(x,y,s,0xb1c8e4,[0.0,-111.0,7.0,-101.0,27.0,60.0,22.0,88.0,0.0,90.0])
+        skin_panel(x,y,s,if s < 0.0 { 0xffffff } else { 0xe3edf6 },[0.0,-110.0,6.0,-96.0,16.0,57.0,0.0,78.0])
+        skin_panel(x,y,s,0x6888ab,[14.0,-21.0,23.0,55.0,16.0,68.0,13.0,43.0])
+        skin_panel(x,y,s,0x385677,[12.0,10.0,19.0,63.0,14.0,78.0,10.0,43.0])
+        limb(x+s*13.0,y+20.0,x+s*16.0,y+59.0,0.93,0xe1f9ff)
+        for i in 0..5 {
+            let v = y-14.0+i.to_f64()*9.0
+            oval(x+s*(10.0+i.to_f64()*0.65),v,0.92,0.92,0x456277)
+            oval(x+s*(10.0+i.to_f64()*0.65),v,0.46,0.46,0xe2efff)
+        }
+        disc(x+s*91.0,y+69.0,2.3,0xffecd5,0.98,5)
+    }
+    deck_frame(x,y+79.0,17.0,12.0,4.0,0x172d40)
+    for i in 0..3 {
+        let a = x+(i.to_f64()-1.0)*10.0
+        deck_frame(a,y+80.0,4.0,7.5,1.1,0x4a6d86)
+        deck_frame(a,y+83.0,3.0,4.5,0.8,0x70ffff)
+    }
+    for i in 0..5 {
+        let r = 13.0-i.to_f64()*1.5
+        let c = [0x1b354du32,0x91b9d2,0x123654,0x198ab8,0x39c9da]
+        oval(x,y-44.0-i.to_f64(),r,r*2.1,c[i])
+    }
+    oval(x-3.1,y-54.0,2.3,6.1,0xa6f3ff)
+    for s in [-1.0f64,1.0] {
+        limb(x+s*5.5,y-62.0,x+s*8.8,y-39.0,0.74,0x214566)
+        limb(x+s*8.8,y-39.0,x+s*4.0,y-26.0,0.68,0x214566)
+        limb(x+s*4.0,y-84.0,x+s*4.0,y-74.0,0.52,0x67829c)
+        limb(x+s*6.0,y-14.0,x+s*8.0,y+7.0,0.45,0x708ba5)
+        for j in 0..3 {
+            let v = y-4.0+j.to_f64()*2.3
+            limb(x+s*2.0,v,x+s*5.0,v-1.0,0.55,0x567ba4)
+        }
+    }
+    limb(x-9.2,y-39.0,x+9.2,y-39.0,0.82,0x123654)
+    deck_frame(x,y+33.0,6.5,15.0,3.0,0x839fb7)
+    deck_frame(x,y+33.0,5.6,14.0,2.9,0x284862)
+    for i in 0..6 {
+        deck_frame(x,y+23.0+i.to_f64()*4.0,4.5,0.9,0.4,0xa7bfd2)
+    }
+}
+
+priv fn docking_hall(cx: f64,half_w: f64) needs { Gl } {
+    let bay = room(12)
+    let y = bay.y
+    deck_plate(bay.x,y,bay.rx,bay.ry,0x142c27)
+    for i in 0..7 {
+        let x = bay.x+(i.to_f64()-3.0)*260.0
+        if std.f64.abs(cx-x) > half_w+140.0 { continue }
+        let active = i == 3
+        deck_frame(x,y,127.0,129.0,18.0,if active { 0x70ffff } else { 0x436657 })
+        deck_frame(x,y,125.0,127.0,17.0,0x0c201e)
+        deck_frame(x,y,115.0,118.0,14.0,if active { 0x1e3d48 } else { 0x203c32 })
+        for s in [-1.0f64,1.0] {
+            deck_plate(x+s*119.0,y,5.0,99.0,0x273e36)
+            for j in 0..19 {
+                let v = y-90.0+j.to_f64()*10.0
+                limb(x+s*116.0,v-2.0,x+s*122.0,v+2.0,1.5,if active { 0xff8641 } else { 0x647d59 })
+            }
+            for j in 0..3 {
+                let u = x+(j.to_f64()-1.0)*70.0
+                deck_strip(u,y+s*123.0,18.0,0.85)
+            }
+            for j in 0..5 {
+                let v = y+(j.to_f64()-2.0)*40.0
+                deck_frame(x+s*99.0,v,0.9,12.0,0.4,0x739482)
+            }
+        }
+        disc(x,y,91.0,if active { 0x86faff } else { 0x8bbc95 },0.58,6)
+        if i == 0 || i == 6 {
+            for k in 0..3 {
+                for j in 0..4 {
+                    let u = x+(k.to_f64()-1.0)*46.0
+                    let v = y+(j.to_f64()-1.5)*48.0
+                    if (j+k+i)%4 == 0 { continue }
+                    deck_plate(u,v,21.0,21.0,0x465f4f)
+                    for s in [-1.0f64,1.0] { limb(u-15.0,v+s*15.0,u+15.0,v-s*15.0,1.9,0x1c3026) }
+                }
+            }
+        } else if i == 2 || i == 4 {
+            for s in [-1.0f64,1.0] {
+                skin_panel(x,y,s,0x486759,[11.0,-46.0,82.0,25.0,82.0,54.0,14.0,37.0])
+                deck_plate(x+s*39.0,y+14.0,13.0,58.0,0x395548)
+                deck_strip(x+s*39.0,y+64.0,8.0,1.0)
+                deck_rotor(x+s*39.0,y-27.0,10.0)
+            }
+            deck_plate(x,y,23.0,82.0,0x60806e)
+            deck_plate(x,y-44.0,16.5,27.0,0x142c25)
+            desk_unit(x,y+19.0,19.0)
+        }
+    }
+}

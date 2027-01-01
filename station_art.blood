@@ -19,7 +19,9 @@ priv fn station_picture(id: u32,tint: u32) needs { Gl } {
     Gl.bind(0x0de1,id)
     Gl.begin(7)
     paint(tint)
-    patch(0.0,0.0,1672.0,941.0,0.0,0.0,1672.0/2048.0,941.0/2048.0)
+    let w = if id == 90 { 1920.0 } else { 1672.0 }
+    let h = if id == 90 { 1472.0 } else { 941.0 }
+    patch(0.0,0.0,w,h,0.0,0.0,w/2048.0,h/2048.0)
     Gl.end()
     Gl.disable(0x0de1)
 }
@@ -101,15 +103,26 @@ priv fn station_view(deck: Deck,w: f64,h: f64,mx: f64,my: f64,target: bool) need
         }
         Gl.blend(0x0302,0x0303)
     } else {
-        Gl.scale(s*deck.zoom,s*deck.zoom,1.0)
+        Gl.scale(s*deck_fit()*deck.zoom,s*deck_fit()*deck.zoom,1.0)
         Gl.translate(-deck.x,-deck.y,0.0)
-        let scale = s*deck.zoom
+        let scale = s*deck_fit()*deck.zoom
         if scale <= 1.0 { station_picture(90,0xffffff) }
         else { draw_deck(deck.x,deck.y,w/scale,h/scale) }
         if hot != 99 { illuminate(hot,pulse) }
-        visitors(deck,w,h,s*deck.zoom)
+        // Keep the player's shuttle in its flight colours even during bay hover.
+        let bay = room(12)
+        if std.f64.abs(deck.x-bay.x) < w/scale+128.0 && std.f64.abs(deck.y-bay.y) < h/scale+128.0 {
+            Gl.enable(0x0de1)
+            Gl.bind(0x0de1,94)
+            Gl.begin(7)
+            paint(0xffffff)
+            patch(bay.x-124.0,bay.y-124.0,248.0,248.0,4.0/256.0,4.0/256.0,248.0/256.0,248.0/256.0)
+            Gl.end()
+            Gl.disable(0x0de1)
+        }
+        visitors(deck,w,h,s*deck_fit()*deck.zoom)
         let repair = room(2)
-        let size = 1.0/deck.zoom
+        let size = 1.0/(deck_fit()*deck.zoom)
         Gl.translate(repair.x,repair.y+repair.ry-18.0-12.0*size,0.0)
         Gl.scale(size,size,1.0)
         deck_frame(0.0,0.0,64.0,18.0,6.0,0xf009201a)
@@ -133,8 +146,8 @@ priv fn station_view(deck: Deck,w: f64,h: f64,mx: f64,my: f64,target: bool) need
         station_text(24,-720.0,-y+41.0,36.0,0xc0ffdb)
         station_text(25,-399.0,-y+42.0,20.0,0x8cb7a2)
         station_text(28,192.0,-y+42.0,21.0,0x94c4ae)
-        station_text(if hot == 99 { 26 } else { hot*2 },-662.0,y-60.0,29.0,if hot == 99 { 0xc7f9e0 } else { 0xffe66a })
-        station_text(if hot == 99 { 27 } else { hot*2+1 },-662.0,y-26.0,21.0,0x9ac7b1)
+        station_text(if hot == 99 { 26 } else if hot == 12 { 40 } else { hot*2 },-662.0,y-60.0,29.0,if hot == 99 { 0xc7f9e0 } else { 0xffe66a })
+        station_text(if hot == 99 { 27 } else if hot == 12 { 41 } else { hot*2+1 },-662.0,y-26.0,21.0,0x9ac7b1)
         station_text(if hot == 99 { 39 } else if hot == 2 { 29 } else { 36 },-328.0,y-46.0,21.0,if hot == 2 { 0xffeb76 } else { 0x8eb8a3 })
         station_text(30,76.0,y-46.0,18.0,0x99baa9)
         for i in 0..3 {

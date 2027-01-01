@@ -41,6 +41,10 @@ priv fn station_images() -> bool needs { Win, Gl } {
 }
 
 priv fn station_caption(i: u64) -> str {
+    if i == 40 || i == 41 {
+        let (place,service) = facility(12)
+        return if i == 40 { place } else { service }
+    }
     if i < 24 {
         let (place,service) = facility(i/2)
         return if i%2 == 0 { place } else { service }
@@ -70,10 +74,10 @@ priv fn station_letters() -> bool needs { Win, Gl } {
     let old_font = Win.select(dc,font)
     let old_bitmap = Win.select(dc,bmp)
     let _ = Win.fill_dc(dc,0,0,2048,2048,0xff0062)
-    for i in 0..40 {
+    for i in 0..42 {
         let x = (i%2).to_i32()*1024
-        let y = (i/2).to_i32()*100
-        let rect: Vec<i32> = [x,y,x+1024,y+100]
+        let y = (i/2).to_i32()*94
+        let rect: Vec<i32> = [x,y,x+1024,y+94]
         let _ = Win.smooth_text(dc,wide_ascii(station_caption(i)),-1,mut rect,0x825)
     }
     // The final strip holds printable capital letters for dynamic chart labels.
@@ -108,7 +112,7 @@ priv fn station_text(i: u64,x: f64,y: f64,size: f64,tint: u32) needs { Gl } {
     Gl.bind(0x0de1,92)
     Gl.begin(7)
     paint(tint)
-    patch(x-512.0*s,y-50.0*s,1024.0*s,100.0*s,(i%2).to_f64()*0.5,1.0-(i/2+1).to_f64()*100.0/2048.0,0.5,100.0/2048.0)
+    patch(x-512.0*s,y-47.0*s,1024.0*s,94.0*s,(i%2).to_f64()*0.5,1.0-(i/2+1).to_f64()*94.0/2048.0,0.5,94.0/2048.0)
     Gl.end()
     Gl.disable(0x0de1)
 }

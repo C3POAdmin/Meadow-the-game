@@ -1,6 +1,6 @@
 namespace meadow
 
-priv fn deck_limit() -> f64 { 18.0 }
+priv fn deck_limit() -> f64 { 30.0 }
 
 priv fn chatter_gain(z: f64) -> f64 {
     0.052+0.69*(z-1.0)/(z+4.0)
@@ -48,7 +48,7 @@ priv fn promenade(group: u64,t: f64) -> Party {
     let legs: u64 = if vertical { 2 } else { 3 }
     let lane = if vertical { (i-12)/3 } else { i/6 }
     let slot = if vertical { (i-12)%3 } else { i%6 }
-    let span = if vertical { 283.0 } else { 373.0 }
+    let span = if vertical { aisle_y(1)-aisle_y(0) } else { aisle_x(1)-aisle_x(0) }
     let walk = span/(11.0+(hash(i.to_u32(),77)%5).to_f64())
     let wait = 7.0+(hash(i.to_u32(),43)%12).to_f64()
     let period = walk+wait
@@ -66,9 +66,9 @@ priv fn promenade(group: u64,t: f64) -> Party {
     let d = span*(start.to_f64()+dir*progress)
     // Reserve a distinct spot along each storefront for each party.
     let berth = (slot.to_f64()-if vertical { 1.0 } else { 2.5 })*36.0
-    let xs = [475.0f64,837.0,1198.0]
-    Party { x: if vertical { xs[lane] } else { 276.0+d+berth },
-        y: if vertical { 177.0+d+berth } else { 317.0+lane.to_f64()*283.0 },
+    let route = if wave < 2 || (vertical && lane == 1) { lane+1 } else if lane == 0 { 0 } else if vertical { 4 } else { 3 }
+    Party { x: if vertical { aisle_x(route) } else { room(0).x+d+berth },
+        y: if vertical { room(0).y+d+berth } else { aisle_y(route) },
         pace: clamp(ramp*0.5,0.0,1.0),vertical: vertical,direction: dir,
         distance: span*(step.to_f64()+progress) }
 }
@@ -200,11 +200,11 @@ priv fn step_visitors(previous: [Visitor],t: f64,dt: f64,seed: u64) -> Vec<Visit
         for i in 0..people.len() {
             let group = groups[people[i].id/12]
             if group.vertical {
-                people[i].x = clamp(people[i].x,group.x-18.0,group.x+18.0)
-                people[i].y = clamp(people[i].y,90.0,842.0)
+                people[i].x = clamp(people[i].x,group.x-38.0,group.x+38.0)
+                people[i].y = clamp(people[i].y,60.0,1110.0)
             } else {
-                people[i].y = clamp(people[i].y,group.y-20.0,group.y+20.0)
-                people[i].x = clamp(people[i].x,117.0,1555.0)
+                people[i].y = clamp(people[i].y,group.y-43.0,group.y+43.0)
+                people[i].x = clamp(people[i].x,55.0,1865.0)
             }
         }
         limit_walk(mut people,previous,dt)

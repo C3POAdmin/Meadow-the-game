@@ -32,8 +32,12 @@ priv struct Deck {
     priv people: Vec<Visitor>
 }
 
+priv fn deck_fit() -> f64 { 0.63 }
+priv fn aisle_x(i: u64) -> f64 { 80.0+440.0*i.to_f64() }
+priv fn aisle_y(i: u64) -> f64 { 86.0+332.0*i.to_f64() }
+
 priv fn new_deck() -> Deck {
-    Deck { people: [],zoom: 1.0,x: 836.0,y: 470.5,inside: false,down: false,dragged: false,
+    Deck { people: [],zoom: 1.0,x: 960.0,y: 736.0,inside: false,down: false,dragged: false,
         start_x: 0.0,start_y: 0.0,anchor_x: 0.0,anchor_y: 0.0,clock: 0.0 }
 }
 
@@ -42,10 +46,8 @@ priv fn new_deck() -> Deck {
 }
 
 priv fn room(id: u64) -> Facility {
-    let xs = [276.0f64,657.0,1020.0,1398.0]
-    let ys = [177.0f64,458.0,742.0]
-    let col = id%4
-    Facility { x: xs[col],y: ys[id/4],rx: if col == 0 || col == 3 { 177.0 } else { 159.0 },ry: 116.0 }
+    if id == 12 { return Facility { x: 960.0,y: 1278.0,rx: 924.0,ry: 146.0 } }
+    Facility { x: aisle_x(id%4)+220.0,y: aisle_y(id/4)+166.0,rx: 176.0,ry: 116.0 }
 }
 
 priv fn facility(id: u64) -> (str,str) {
@@ -61,12 +63,13 @@ priv fn facility(id: u64) -> (str,str) {
         8 => ("High Gravity","Gym & training"),
         9 => ("Drift House","Crew quarters"),
         10 => ("Portside","Freight & supplies"),
+        11 => ("Engineering","Reactor maintenance"),
         _ => ("Shuttle Bay","Docking services")
     }
 }
 
 priv fn room_at(x: f64,y: f64) -> u64 {
-    for i in 0..12 {
+    for i in 0..13 {
         let r = room(i)
         let u = r.rx-std.f64.abs(x-r.x)
         let v = r.ry-std.f64.abs(y-r.y)
@@ -76,13 +79,13 @@ priv fn room_at(x: f64,y: f64) -> u64 {
 }
 
 priv fn deck_hit(deck: Deck,x: f64,y: f64,scale: f64) -> u64 {
-    room_at(deck.x+x/(scale*deck.zoom),deck.y+y/(scale*deck.zoom))
+    room_at(deck.x+x/(scale*deck_fit()*deck.zoom),deck.y+y/(scale*deck_fit()*deck.zoom))
 }
 
 priv fn zoom_deck(mut deck: Deck,wheel: f64,x: f64,y: f64) {
     let next = clamp(deck.zoom*wheel,1.0,deck_limit())
-    deck.x += x*(1.0/deck.zoom-1.0/next)
-    deck.y += y*(1.0/deck.zoom-1.0/next)
+    deck.x += x/deck_fit()*(1.0/deck.zoom-1.0/next)
+    deck.y += y/deck_fit()*(1.0/deck.zoom-1.0/next)
     deck.zoom = next
 }
 
@@ -111,8 +114,8 @@ priv fn station_input(mut map: Chart,drag: Drag,w: f64,h: f64,mx: f64,my: f64,wh
         let dy = y-deck.start_y
         if std.f64.hypot(dx,dy) > 5.0 { deck.dragged = true }
         if deck.dragged && !deck.inside {
-            deck.x = deck.anchor_x-dx/deck.zoom
-            deck.y = deck.anchor_y-dy/deck.zoom
+            deck.x = deck.anchor_x-dx/(deck_fit()*deck.zoom)
+            deck.y = deck.anchor_y-dy/(deck_fit()*deck.zoom)
         }
         if !drag.left {
             deck.down = false
@@ -133,13 +136,13 @@ priv fn station_input(mut map: Chart,drag: Drag,w: f64,h: f64,mx: f64,my: f64,wh
     } else if !deck.inside && wheel != 1.0 {
         if wheel <= 0.0 {
             deck.zoom = 1.0
-            deck.x = 836.0
-            deck.y = 470.5
+            deck.x = 960.0
+            deck.y = 736.0
         }
         else { zoom_deck(mut deck,wheel,x,y) }
     }
-    deck.x = clamp(deck.x,0.0,1672.0)
-    deck.y = clamp(deck.y,0.0,941.0)
+    deck.x = clamp(deck.x,0.0,1920.0)
+    deck.y = clamp(deck.y,0.0,1472.0)
     if !deck.down { deck.dragged = false }
     deck.people = step_visitors(deck.people,deck.clock,dt,map.crowd_seed)
     map.deck = move deck
