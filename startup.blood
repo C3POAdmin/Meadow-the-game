@@ -1,6 +1,6 @@
 namespace meadow
 
-priv fn game_version() -> str { "0.9.0" }
+priv fn game_version() -> str { "0.10.0" }
 
 // Stable numeric tags, with missing minor or patch components treated as zero.
 priv fn version_code(tag: str) -> u64 {

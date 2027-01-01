@@ -1,8 +1,11 @@
 namespace meadow
 
 test "compass atlas distinguishes the square house and enemy arrow" {
-    let pixels = Vec.filled<u8>(2048*24*4,0)
+    let pixels = Vec.filled<u8>(2048*40*4,0)
+    let arrow: u64 = 4*(20*2048+1960)
     compass_cell(mut pixels)
+    assert pixels[arrow+4*20+3] == 255
+    assert pixels[arrow+4*9+3] == 0 && pixels[arrow+4*35+3] == 0
     let corner: u64 = 4*(18*2048+1880+18)
     assert pixels[corner+3] == 0
     assert pixels[corner+24*4+3] == 255
@@ -12,4 +15,36 @@ test "compass atlas distinguishes the square house and enemy arrow" {
     let base: u64 = 4*(12*2048+1880+48+5)
     assert pixels[base+3] == 0
     assert pixels[base+5*2048*4+3] == 255
+}
+
+test "compass movement starts only beyond the visible ring at every zoom" {
+    let p = actor(.Soldier,120.0,-55.0,0.0)
+    for z in [min_zoom(),0.8,1.0,2.44,4.0,16.0] {
+        let r = compass_radius(z)
+        let cx = 40.0*z
+        let cy = -15.0*z
+        assert !move_mode(p,80.0,-40.0,z,cx,cy)
+        assert !move_mode(p,80.0,-40.0,z,cx+r,cy)
+        assert !move_mode(p,80.0,-40.0,z,cx,cy-r+0.1)
+        assert move_mode(p,80.0,-40.0,z,cx,cy+r+0.1)
+        assert move_mode(p,80.0,-40.0,z,cx-r*0.8,cy-r*0.8)
+    }
+}
+
+test "compass stops the rifleman inside and on the ring but allows firing" {
+    let rng = std.rand.seeded(123)
+    let blocks = fortress()
+    for z in [min_zoom(),0.8,1.0,4.0,16.0] {
+        let group: Vec<Actor> = [actor(.Soldier,0.0,0.0,0.0)]
+        let shots: Vec<Shot> = []
+        let r = compass_radius(z)
+        for offset in [-1.0f64,0.0,1.0] {
+            move_group(mut group,blocks,mut rng,0.05,r/z,true,(r+offset)/z,0.0,false,mut shots)
+            if offset <= 0.0 { assert group[0].x == 0.0 }
+            else { assert group[0].x > 0.0 }
+        }
+        let last = group[0].x
+        move_group(mut group,blocks,mut rng,0.05,r/z,true,last,25.0,true,mut shots)
+        assert !shots.is_empty() && group[0].x == last && group[0].y == 0.0
+    }
 }

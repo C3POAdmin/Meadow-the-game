@@ -6,8 +6,40 @@ priv fn heard_enemy(e: Actor,x: f64,y: f64,w: f64,h: f64,z: f64) -> bool {
 
 priv fn compass_radius(z: f64) -> f64 { 72.0*z }
 
+priv fn move_mode(p: Actor,x: f64,y: f64,z: f64,mx: f64,my: f64) -> bool {
+    std.f64.hypot(mx-(p.x-x)*z,my-(p.y-y)*z) > compass_radius(z)+0.000001
+}
+
+priv fn travel_arrow(x: f64,y: f64,angle: f64) needs { Gl } {
+    Gl.reset()
+    Gl.translate(x,y,0.0)
+    Gl.rotate(angle*57.295779513,0.0,0.0,1.0)
+    Gl.enable(0x0de1)
+    Gl.bind(0x0de1,2)
+    Gl.color(255,255,255,255)
+    Gl.begin(7)
+    patch(-34.0,-20.0,40.0,40.0,1960.0/2048.0,0.0,40.0/2048.0,40.0/1024.0)
+    Gl.end()
+    Gl.disable(0x0de1)
+    Gl.reset()
+}
+
 // Bake the white edge and fill together so their opacity never stacks.
 priv fn compass_cell(mut pixels: Vec<u8>) {
+    // Right-facing dart with a dark rim. Rotate about its tip at the mouse position.
+    for row in 0..40 {
+        for col in 0..40 {
+            let x = col.to_f64()+0.5
+            let y = std.f64.abs(row.to_f64()-19.5)
+            let edge = std.f64.min((34.0-x)*0.44-y*0.898,(x-14.0)*0.82+y*0.57)
+            let fill = clamp(edge-1.6,0.0,1.0)
+            let at = 4*(row*2048+1960+col)
+            pixels[at] = (5.0+191.0*fill).to_u8()
+            pixels[at+1] = (18.0+237.0*fill).to_u8()
+            pixels[at+2] = (32.0+202.0*fill).to_u8()
+            pixels[at+3] = (255.0*clamp(edge+0.5,0.0,1.0)).to_u8()
+        }
+    }
     let colors = [0xff3737u32,0x379bff,0xffdf22]
     for icon in 0..3 {
         for row in 0..24 {

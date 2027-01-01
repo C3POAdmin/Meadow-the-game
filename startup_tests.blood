@@ -67,3 +67,11 @@ test "splash castle has transparent corners and a visible center" {
         assert pixels[(128*256+128)*4+3] > 240
     }
 }
+
+test "graphics probe rejects white squares blank frames and wrong colours" {
+    assert texture_visible([255,0,0,255,0,255,0,255])
+    assert texture_visible([249,4,3,0,2,248,6,0])
+    assert !texture_visible(Vec.filled<u8>(8,255))
+    assert !texture_visible(Vec.filled<u8>(8,0))
+    assert !texture_visible([255,0,0,255,255,0,0,255])
+}

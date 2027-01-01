@@ -117,12 +117,20 @@ priv fn bake_reels() needs { Gl } {
     }
 }
 
-// Empty pools are fresh cycles. Only the thumbnail RGB is modulated.
+// Empty pools restore full brightness to both the thumbnail and its border.
 priv fn frame_brightness(bag: GameBag,category: Reel,game: Challenge) -> u8 {
     let remaining = if category == .Skill { bag.skill.pool } else if category == .Puzzle { bag.puzzle.pool } else { bag.chance.pool }
     if remaining.is_empty() { return 255 }
     for available in remaining { if available == game { return 255 } }
     153
+}
+
+priv fn frame_border(color: u32,light: u8) -> u32 {
+    let scale = light.to_u32()
+    let r = ((color >> 16)*scale+127)/255
+    let g = (((color >> 8) & 255)*scale+127)/255
+    let b = ((color & 255)*scale+127)/255
+    (r << 16) | (g << 8) | b
 }
 
 // Anchor the stack by its top edge and keep the game previews square.
@@ -151,7 +159,8 @@ priv fn filmstrips(bag: GameBag,top: f64,growth: f64) needs { Gl } {
         }
         for i in 0..frames {
             let x = -350.0+stride*(i.to_f64()+0.5)
-            box(x,y,radius+1.0,radius+1.0,if i < games.len() { color } else { 0x1f3047 })
+            let border = if i < games.len() { frame_border(color,frame_brightness(bag,category,games[i])) } else { 0x1f3047 }
+            box(x,y,radius+1.0,radius+1.0,border)
             box(x,y,radius,radius,0x0e1a2b)
         }
         Gl.end()

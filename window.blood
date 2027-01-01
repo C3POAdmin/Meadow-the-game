@@ -3,6 +3,7 @@ namespace meadow
 @derive(Copy) priv struct Drag { priv left: bool,priv active: bool, priv fire: bool, priv moved: bool, priv x: i32, priv y: i32 }
 
 priv extern service Win {
+    fn graphics_alert(hwnd: u64,@ptr text: [u16],@ptr title: [u16],flags: u32) -> i32 = "MessageBoxW"
     fn memory_dc(dc: u64) -> u64 = "CreateCompatibleDC"
     fn bitmap(dc: u64,w: i32,h: i32) -> u64 = "CreateCompatibleBitmap"
     fn font(height: i32,width: i32,angle: i32,orientation: i32,weight: i32,italic: u32,underline: u32,strike: u32,charset: u32,precision: u32,clip: u32,quality: u32,pitch: u32,name: std.ffi.CStr) -> u64 = "CreateFontA"
@@ -55,6 +56,7 @@ priv extern service Win {
     fn screen(hwnd: u64,@ptr mut p: [i32]) -> i32 = "ClientToScreen"
     fn park(x: i32,y: i32) -> i32 = "SetCursorPos"
     fn cursor(@ptr mut p: [i32]) -> i32 = "GetCursorPos"
+    fn show_cursor(visible: i32) -> i32 = "ShowCursor"
     fn client(hwnd: u64, @ptr mut p: [i32]) -> i32 = "ScreenToClient"
     fn rect(hwnd: u64, @ptr mut r: [i32]) -> i32 = "GetClientRect"
     fn frequency(mut value: i64) -> i32 = "QueryPerformanceFrequency"
@@ -72,23 +74,43 @@ priv fn set_game_icons(hwnd: u64) needs { Win } {
     }
 }
 
-priv fn open() -> u64 needs { Win } {
+priv fn open() -> u64 needs { Win, Gl } {
+    let (hwnd,problem) = prepare_window()
+    if hwnd == 0 {
+        let message = "$problem\n\nAntivirus sandboxing may be blocking graphics acceleration. A graphics driver issue can also cause this.\n\nCheck your antivirus notifications and try opening Meadow again after any scan finishes. If this continues, check your graphics driver."
+        let _ = Win.graphics_alert(0,wide_ascii(message),wide_ascii("Meadow - Graphics unavailable"),0x30)
+        return 0
+    }
+    Win.show(hwnd, 5)
+    hwnd
+}
+
+priv fn prepare_window() -> (u64,str) needs { Win, Gl } {
     Win.dpi()
     // WS_POPUP keeps the client area borderless in both display modes.
     let hwnd = Win.create(0,c"STATIC",c"Meadow",0x80000000,0,0,Win.metric(0),Win.metric(1),0,0,0,0)
-    if hwnd == 0 { return 0 }
+    if hwnd == 0 { return (0,"Windows could not create the Meadow window.") }
     // Replace the static control handler with standard top-level window behavior.
     // The drag handle delegates movement to the native window loop.
     let proc = Win.address(Win.module(c"user32.dll"),c"DefWindowProcA")
-    if proc == 0 || Win.set_proc(hwnd,-4,proc) == 0 { return 0 }
+    if proc == 0 || Win.set_proc(hwnd,-4,proc) == 0 { return (0,"Windows could not initialise the Meadow window.") }
     set_game_icons(hwnd)
     let dc = Win.dc(hwnd)
     // PIXELFORMATDESCRIPTOR, 40 bytes, version 1, double buffered RGBA.
     let spec: Vec<u32> = [0x10028, 37, 8192, 0, 8, 0, 0, 0, 0, 0]
-    if Win.format(dc, Win.choose(dc, spec), spec) == 0 { return 0 }
-    if Win.bind(dc, Win.context(dc)) == 0 { return 0 }
-    Win.show(hwnd, 5)
-    hwnd
+    if dc == 0 || Win.format(dc, Win.choose(dc, spec), spec) == 0 { return (0,"Windows could not set up the OpenGL display.") }
+    let context = Win.context(dc)
+    if context == 0 || Win.bind(dc,context) == 0 { return (0,"Windows could not start OpenGL.") }
+    let problem = graphics_problem()
+    if problem != "" { return (0,problem) }
+    (hwnd,"")
+}
+
+// ShowCursor uses a counter, so only call it on mode transitions.
+priv fn movement_pointer(mut hidden: bool,moving: bool) needs { Win } {
+    if hidden == moving { return }
+    let _ = Win.show_cursor(if moving { 0 } else { 1 })
+    hidden = moving
 }
 
 priv fn park_cursor(hwnd: u64,w: f64,h: f64) needs { Win } {

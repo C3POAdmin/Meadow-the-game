@@ -1,6 +1,8 @@
 namespace meadow
 
 priv extern service Gl {
+    fn read_pixels(x: i32,y: i32,w: i32,h: i32,layout: u32,kind: u32,@ptr mut pixels: [u8]) = "glReadPixels"
+    fn last_error() -> u32 = "glGetError"
     fn dc() -> u64 = "wglGetCurrentDC"
     fn clear(mask: u32) = "glClear"
     fn integer(name: u32, mut value: i32) = "glGetIntegerv"
@@ -23,6 +25,41 @@ priv extern service Gl {
     fn bind(target: u32, id: u32) = "glBindTexture"
     fn param(target: u32, name: u32, value: i32) = "glTexParameteri"
     fn upload(target: u32, level: i32, format: i32, w: i32, h: i32, border: i32, layout: u32, kind: u32, @ptr data: [u8]) = "glTexImage2D"
+}
+
+// Allow colour quantisation on older displays. Window alpha is optional.
+priv fn texture_visible(p: [u8]) -> bool {
+    p.len() == 8 && p[0] > 224 && p[1] < 32 && p[2] < 32 &&
+        p[4] < 32 && p[5] > 224 && p[6] < 32
+}
+
+priv fn graphics_problem() -> str needs { Gl } {
+    let limit: i32 = 0
+    Gl.integer(0x0d33,mut limit)
+    if limit < 2048 { return "Meadow needs 2048-pixel textures. OpenGL reported a limit of $limit." }
+    // Exercise the atlas width on the hidden back buffer. The filmstrip bake reuses texture 63.
+    let pixels = Vec.filled<u8>(2048*4,0)
+    for i in 0..2048 {
+        let channel: u64 = if i < 1024 { 0 } else { 1 }
+        pixels[4*i+channel] = 255
+        pixels[4*i+3] = 255
+    }
+    projection(1.0,0.5)
+    Gl.enable(0x0de1)
+    Gl.bind(0x0de1,63)
+    Gl.param(0x0de1,0x2801,0x2600)
+    Gl.param(0x0de1,0x2800,0x2600)
+    Gl.upload(0x0de1,0,0x1908,2048,1,0,0x1908,0x1401,pixels)
+    Gl.begin(7)
+    patch(0.0,0.0,2.0,1.0,0.0,0.0,1.0,1.0)
+    Gl.end()
+    Gl.disable(0x0de1)
+    let sample = Vec.filled<u8>(8,0)
+    Gl.read_pixels(0,0,2,1,0x1908,0x1401,mut sample)
+    let error = Gl.last_error()
+    if error != 0 { return "The OpenGL texture test failed with error $error." }
+    if !texture_visible(sample) { return "OpenGL did not draw the test texture correctly." }
+    ""
 }
 
 // Snap only the artwork. Simulation and projectile headings stay continuous.

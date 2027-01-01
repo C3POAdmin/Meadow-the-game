@@ -79,8 +79,10 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>,mut bag:
     let frame_start = last
     let pause: PauseMode = .Playing
     let was_paused = false
+    let pointer_hidden = false
     while poll(window,shown,mut pause,mut full, mut drag, freq, mut last, mut dt, mut wheel, mut dx, mut dy, mut mx, mut my, mut w, mut h) {
         let frame_ticks = last-frame_start
+        if pause != .Playing || map.active { movement_pointer(mut pointer_hidden,false) }
         frame_start = last
         if previous_full != full {
             previous_full = full
@@ -179,6 +181,7 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>,mut bag:
             continue
         }
         if !map.active && wheel > 0.0 && wheel < 1.0 && zoom*wheel <= min_zoom() {
+            movement_pointer(mut pointer_hidden,false)
             recenter(mut map,world)
             wheel = 1.0
             audio.voices.clear()
@@ -257,11 +260,13 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>,mut bag:
         update_follow(mut drag,wheel)
         let ax = if drag.fire { drag.x.to_f64()-w } else { mx }
         let ay = if drag.fire { drag.y.to_f64()-h } else { my }
-        let inside = !drag.active && ax >= -w && ax <= w && ay >= -h && ay <= h
+        let inside = !drag.active && ax >= -w && ax < w && ay >= -h && ay < h && Win.foreground() == window
+        let follow = inside && drag.moved
+        let moving = follow && move_mode(group[0],x,y,zoom,mx,my)
         let old_x = group[0].x
         let old_y = group[0].y
         let first_shot = shots.len()
-        move_group(mut group,blocks,mut rng,dt,85.0/zoom,inside && drag.moved,x+ax/zoom,y+ay/zoom,inside && drag.fire,mut shots)
+        move_group(mut group,blocks,mut rng,dt,compass_radius(zoom)/zoom,follow,x+ax/zoom,y+ay/zoom,inside && drag.fire,mut shots)
         if group[0].picked_up { audio.tink_pos = 0 }
         drag.fire = false
         // Follow actual displacement so blocked movement never pushes the camera.
@@ -319,8 +324,14 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>,mut bag:
         locate(mut audio,group,birds,x,y,w,h,zoom)
         playback(mut output,mut audio,zoom)
         draw(w,h,x,y,zoom,blocks,group,shots,time,birds,cached,full)
+        movement_pointer(mut pointer_hidden,moving)
+        if moving {
+            let angle = std.f64.atan2(my-(group[0].y-y)*zoom,mx-(group[0].x-x)*zoom)
+            travel_arrow(w+mx,h+my,angle)
+        }
         let _ = present(full,w,h,mx,my,pause)
     }
+    movement_pointer(mut pointer_hidden,false)
     silence(output)
     false
 }

@@ -287,7 +287,7 @@ test "arcade scaled menu and splash use the same input coordinates as their artw
     }
 }
 
-test "arcade film thumbnails dim only until their own pool resets" {
+test "arcade film thumbnails and borders dim only until their own pool resets" {
     let rng = std.rand.seeded(107)
     let bag = game_bag()
     let skill = draw_from(mut bag.skill,mut rng,skills())
@@ -299,6 +299,8 @@ test "arcade film thumbnails dim only until their own pool resets" {
         }
         assert dim == (i+1)%8
         assert frame_brightness(bag,.Chance,next) == (if i == 7 { 255 } else { 153 })
+        let (_,color) = reel_style(.Chance)
+        assert frame_border(color,frame_brightness(bag,.Chance,next)) == (if i == 7 { color } else { 0x997f44 })
         assert frame_brightness(bag,.Skill,skill) == 153
         assert frame_brightness(game_bag(),.Skill,skill) == 255
     }
