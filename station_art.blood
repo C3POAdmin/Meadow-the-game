@@ -77,7 +77,13 @@ priv fn station_button(id: u64,x: f64,y: f64,half: f64,hot: bool) needs { Gl } {
 }
 
 priv fn station_view(deck: Deck,w: f64,h: f64,mx: f64,my: f64,target: bool) needs { Gl } {
-    profile_sky(w,h)
+    projection(w,h)
+    Gl.disable(0x0de1)
+    Gl.enable(0x0be2)
+    Gl.blend(0x0302,0x0303)
+    Gl.begin(7)
+    box(w,h,w,h,0x030809)
+    Gl.end()
     let s = deck_scale(w,h)
     let bottom = (h-my)/s
     let top = (h+my)/s
@@ -105,9 +111,7 @@ priv fn station_view(deck: Deck,w: f64,h: f64,mx: f64,my: f64,target: bool) need
     } else {
         Gl.scale(s*deck.zoom,s*deck.zoom,1.0)
         Gl.translate(-deck.x,-deck.y,0.0)
-        Gl.blend(1,1)
         station_picture(90,0x90beaa)
-        Gl.blend(0x0302,0x0303)
         if hot != 99 { illuminate(hot,pulse) }
         visitors(deck,w,h,s*deck.zoom)
         let repair = room(2)

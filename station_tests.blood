@@ -41,7 +41,16 @@ test "station full resolution PNG files load into filtered textures" {
     provide { Win,Gl } {
         let (hwnd,problem) = prepare_window()
         assert hwnd != 0 && problem == ""
-        assert station_images()
+        assert station_images() && station_letters()
+        let deck = new_deck()
+        deck.x = 0.0
+        deck.zoom = deck_limit()
+        station_view(deck,640.0,360.0,0.0,0.0,false)
+        let pixels = Vec.filled<u8>(256*256*4,0)
+        Gl.read_pixels(0,200,256,256,0x1908,0x1401,mut pixels)
+        for i in 0..65536 {
+            for k in 0..3 { assert pixels[4*i+k] == pixels[k] }
+        }
         assert Gl.last_error() == 0
     }
 }
