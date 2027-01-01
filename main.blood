@@ -38,6 +38,8 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>,name: u6
     atlas()
     let audio = mixer()
     let output = speakers()
+    // PlayerHurt2 by mrickey13 (CC0), https://freesound.org/people/mrickey13/sounds/515624/
+    let hurt_sound = sibling_path("assets\\PlayerHurt2.wav")
     let freq: i64 = 0
     let last: i64 = 0
     Win.frequency(mut freq)
@@ -375,7 +377,12 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>,name: u6
         x += group[0].x-old_x
         y += group[0].y-old_y
         hear_shots(mut audio,shots,first_shot,group[0])
+        let hp_before = group[0].hp
         shots = advance(shots,blocks,mut group,dt)
+        // Keep the final hit audible even when the results screen stops the mixer.
+        if group[0].hp < hp_before {
+            let _ = Win.play_file(hurt_sound,0,0x20003) // FILENAME | ASYNC | NODEFAULT
+        }
         hear_beams(mut audio,shots,group[0])
         if group[0].fallen {
             let worlds: u64 = 0

@@ -1,6 +1,6 @@
 Package {
     name: "meadow"
-    version: "0.15.0"
+    version: "0.16.0"
     entry: "meadow.main"
     ffi: Ffi {
         symbols: ["SetPropW", "GetPropW", "RemovePropW", "PlaySoundW", "CreateCompatibleDC", "CreateCompatibleBitmap", "CreateFontA", "SelectObject", "DeleteObject", "DeleteDC", "DrawTextA", "DrawTextW", "GetDIBits", "PatBlt", "WinHttp*", "GetTempPathW", "ShellExecuteW", "BCrypt*", "DeleteFileW", "waveOut*", "GlobalAlloc", "GlobalFree", "RtlMoveMemory", "gl*", "wgl*", "GetModuleHandleA", "GetModuleHandleW", "LoadImageW", "GetIconInfo", "DestroyIcon", "GetModuleFileNameW", "CreateFileW", "GetFileSizeEx", "GetLastError", "ReadFile", "WriteFile", "CloseHandle", "MoveFileExW", "GetProcAddress", "SetWindowLongPtrA", "GetDC", "GetCapture", "MessageBoxW", "GetCursorPos", "ShowCursor", "ClientToScreen", "SetCursorPos", "GetForegroundWindow", "GetTickCount", "GetClientRect", "SetCapture", "SetPixelFormat", "SetProcessDPIAware", "ReleaseCapture", "GetSystemMetrics", "SetWindowPos", "MonitorFromWindow", "GetMonitorInfoW", "SendMessageA", "CreateWindowExA", "ShowWindow", "ChoosePixelFormat", "PeekMessageA", "DispatchMessageA", "IsWindow", "ScreenToClient", "SwapBuffers", "Sleep", "QueryPerformance*"]
