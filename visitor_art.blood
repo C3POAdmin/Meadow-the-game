@@ -30,7 +30,8 @@ priv fn visitor(p: Visitor,t: f64) needs { Gl } {
     let hair = [0x402725u32,0x1d1b2c,0xffd481,0xe7713c,0xb6c7de,0x76432b]
     let skin = [0xf3ac7au32,0x914f37,0xeac4a1,0xb97751]
     let seed = hash(p.id.to_u32(),363).to_u64()
-    let c = suits[(p.id/4)%7]
+    let party = p.id/12
+    let c = suits[(party+party/21*3)%7]
     let h = hair[(seed/13)%6]
     let f = skin[(seed/7)%4]
     let ink: u32 = 0x152432
@@ -148,9 +149,9 @@ priv fn visitors(deck: Deck,w: f64,h: f64,scale: f64) needs { Gl } {
     Gl.enable(0x0de1)
     Gl.bind(0x0de1,93)
     for p in people {
-        if std.f64.abs(p.x-deck.x) > w/scale+9.0 || std.f64.abs(p.y-deck.y) > h/scale+22.0 { continue }
+        if std.f64.abs(p.draw_x-deck.x) > w/scale+9.0 || std.f64.abs(p.draw_y-deck.y) > h/scale+22.0 { continue }
         Gl.reset()
-        Gl.translate(w+(p.x-deck.x)*scale,h+(p.y-deck.y)*scale,0.0)
+        Gl.translate(w+(p.draw_x-deck.x)*scale,h+(p.draw_y-deck.y)*scale,0.0)
         let z = scale*(0.91+(p.id%5).to_f64()*0.031)
         Gl.scale(p.face*z,z,1.0)
         Gl.begin(7)

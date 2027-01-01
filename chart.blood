@@ -2,6 +2,7 @@ namespace meadow
 
 
 priv struct Chart {
+    priv crowd_seed: u64
     priv deck: Deck
     priv nodes: Vec<Node>
     priv origin: u64
@@ -16,7 +17,7 @@ priv struct Chart {
 }
 
 priv fn chart_at(seed: u64) -> Chart {
-    Chart { deck: new_deck(),nodes: station_routes(seed),origin: 0,destination: 0,blocked: 0.0,elapsed: 0.0,active: false,x: 0.0,y: 0.0,scale: 1.0,pulse: 0.0 }
+    Chart { crowd_seed: seed,deck: new_deck(),nodes: station_routes(seed),origin: 0,destination: 0,blocked: 0.0,elapsed: 0.0,active: false,x: 0.0,y: 0.0,scale: 1.0,pulse: 0.0 }
 }
 
 priv fn recenter(mut map: Chart,id: u64) {

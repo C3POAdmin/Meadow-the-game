@@ -111,7 +111,7 @@ test "station stereo chatter loops at a blended seam" {
 test "station visitors stay in corridors through stops and passes" {
     for tick in 0..150 {
         let people = visitor_order(foot_traffic(tick.to_f64()*1.5))
-        assert people.len() == 63
+        assert people.len() > 189
         for i in 0..people.len() {
             let p = people[i]
             if i > 0 { assert p.y >= people[i-1].y }
@@ -125,7 +125,7 @@ test "station people keep their place and identity as parties pass" {
     let people = foot_traffic(0.0)
     for frame in 1..1201 {
         let t = frame.to_f64()/20.0
-        let next = step_visitors(people,t,0.05)
+        let next = step_visitors(people,t,0.05,0)
         assert next.len() == people.len()
         for i in 0..people.len() {
             let p = people[i]
@@ -136,8 +136,11 @@ test "station people keep their place and identity as parties pass" {
             }
             let d = std.f64.hypot(p.x-q.x,p.y-q.y)
             assert d <= visitor_speed(q.lag)*0.05+0.001
-            if p.resting && promenade(p.id/4,t).pace == 0.0 {
-                assert d == 0.0 && q.stride == 0.0
+            if p.resting && promenade(p.id/12,t).pace == 0.0 {
+                assert d == 0.0
+                if std.f64.hypot(q.draw_x-p.draw_x,q.draw_y-p.draw_y) <= 0.1 {
+                    assert q.gait <= p.gait
+                }
             }
             assert room_at(q.x,q.y) == 99
         }
@@ -150,7 +153,7 @@ test "station visitors face along the corridor in both directions" {
     for tick in 0..90 {
         let t = tick.to_f64()
         for p in foot_traffic(t) {
-            let a = promenade(p.id/4,t)
+            let a = promenade(p.id/12,t)
             if a.pace == 0.0 { continue }
             if a.vertical { assert p.face_y == a.direction }
             else { assert p.face_y == 0.0 && p.face == a.direction }
@@ -165,7 +168,7 @@ test "station stride stops against a blockage and follows actual travel" {
     assert q.stride == 0.0 && q.phase == p.phase
     q.x -= 0.5
     animate_step(mut q,p,0.05)
-    assert q.face == -1.0 && q.phase > p.phase
+    assert q.face == p.face && q.phase > p.phase
 }
 
 test "station trapped visitor backs out then runs to rejoin" {
@@ -195,11 +198,73 @@ test "station straggler runs briefly and settles with the waiting group" {
     crowd[0].resting = false
     let running: u64 = 0
     for frame in 1..81 {
-        let next = step_visitors(crowd,frame.to_f64()*0.05,0.05)
+        let next = step_visitors(crowd,frame.to_f64()*0.05,0.05,0)
         if next[0].x-crowd[0].x > 1.201 { running += 1 }
         crowd = move next
     }
     assert running > 0 && running < 25
     assert std.f64.abs(crowd[0].x-home) < 2.0
     assert crowd[0].resting && crowd[0].stride == 0.0
+}
+
+test "station facing ignores alternating directions but follows sustained turns" {
+    for hz in [20u64,60,120] {
+        let dt = 1.0/hz.to_f64()
+        let p = foot_traffic(22.0)[0]
+        p.face = 1.0
+        p.face_y = 0.0
+        for i in 0..hz {
+            let q = p.clone()
+            if i%3 == 0 { q.x -= 12.0*dt }
+            else if i%3 == 1 { q.y += 12.0*dt }
+            else { q.y -= 12.0*dt }
+            animate_step(mut q,p,dt)
+            assert q.face == 1.0 && q.face_y == 0.0
+            p = move q
+        }
+        for _ in 0..(hz/2) {
+            let q = p.clone()
+            q.y -= 12.0*dt
+            animate_step(mut q,p,dt)
+            p = move q
+        }
+        assert p.face_y == -1.0
+    }
+}
+
+test "station has 63 groups with stable randomized sizes" {
+    for seed in 0..10 {
+        let sizes = Vec.filled<u64>(63,0)
+        let people = step_visitors([],0.0,0.0,seed)
+        for i in 0..people.len() {
+            let p = people[i]
+            sizes[p.id/12] += 1
+            for j in 0..i {
+                assert std.f64.hypot(p.x-people[j].x,p.y-people[j].y) > 7.0
+            }
+        }
+        let bigger: u64 = 0
+        for i in 0..63 {
+            let base = 2+(i+2)%3
+            assert sizes[i] >= base && sizes[i] <= base*3
+            if sizes[i] > base { bigger += 1 }
+        }
+        assert bigger > 0 && bigger < 63
+    }
+}
+
+test "station trapped visitors absorb contact jitter with a steady stance" {
+    for hz in [20u64,60,120] {
+        let dt = 1.0/hz.to_f64()
+        let p = foot_traffic(22.0)[0]
+        let start = p.x
+        for i in 0..hz {
+            let q = p.clone()
+            q.x = start+if i%2 == 0 { 8.0*dt } else { 0.0 }
+            animate_step(mut q,p,dt)
+            assert std.f64.abs(q.draw_x-p.draw_x) < 2.0*dt
+            assert std.f64.abs(q.stride) < 0.1
+            p = move q
+        }
+    }
 }

@@ -141,7 +141,7 @@ priv fn station_input(mut map: Chart,drag: Drag,w: f64,h: f64,mx: f64,my: f64,wh
     deck.x = clamp(deck.x,0.0,1672.0)
     deck.y = clamp(deck.y,0.0,941.0)
     if !deck.down { deck.dragged = false }
-    deck.people = step_visitors(deck.people,deck.clock,dt)
+    deck.people = step_visitors(deck.people,deck.clock,dt,map.crowd_seed)
     map.deck = move deck
     false
 }

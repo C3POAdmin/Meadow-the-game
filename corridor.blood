@@ -41,7 +41,9 @@ priv fn hall_block(mut m: Mixer) {
 }
 
 // A stop lies opposite each shop door. Two long galleries and three connecting aisles.
-priv fn promenade(i: u64,t: f64) -> Party {
+priv fn promenade(group: u64,t: f64) -> Party {
+    let i = group%21
+    let wave = group/21
     let vertical = i >= 12
     let legs: u64 = if vertical { 2 } else { 3 }
     let lane = if vertical { (i-12)/3 } else { i/6 }
@@ -50,7 +52,7 @@ priv fn promenade(i: u64,t: f64) -> Party {
     let walk = span/(11.0+(hash(i.to_u32(),77)%5).to_f64())
     let wait = 7.0+(hash(i.to_u32(),43)%12).to_f64()
     let period = walk+wait
-    let time = t+slot.to_f64()*period+((i*17)%29).to_f64()
+    let time = t+(slot.to_f64()+wave.to_f64()/3.0)*period+((i*17)%29).to_f64()
     let step = (time/period).to_u64()
     let u = clamp(time-period*step.to_f64()-wait,0.0,walk)
     let leg = step%(2*legs)
@@ -80,19 +82,27 @@ priv struct Visitor {
     priv x: f64,priv y: f64,priv face: f64,priv face_y: f64,priv stride: f64,priv id: u64
     priv phase: f64,priv stalled: f64,priv waypoint_x: f64,priv waypoint_y: f64
     priv detour: f64,priv lag: f64,priv resting: bool
+    priv draw_x: f64,priv draw_y: f64,priv glide_x: f64,priv glide_y: f64,priv gait: f64
+    priv vx: f64,priv vy: f64,priv turn_x: f64,priv turn_y: f64,priv turn_time: f64
 }
 
-priv fn foot_traffic(t: f64) -> Vec<Visitor> { step_visitors([],t,0.0) }
+priv fn foot_traffic(t: f64) -> Vec<Visitor> { step_visitors([],t,0.0,0) }
 
-priv fn step_visitors(previous: [Visitor],t: f64,dt: f64) -> Vec<Visitor> {
+priv fn party_size(i: u64,seed: u64) -> u64 {
+    let base = 2+(i+2)%3
+    let roll = hash(i.to_u32(),seed.to_u32()).to_u64()
+    if roll%3 == 1 { base+1+(roll/3)%(2*base) } else { base }
+}
+
+priv fn step_visitors(previous: [Visitor],t: f64,dt: f64,seed: u64) -> Vec<Visitor> {
     let groups: Vec<Party> = []
-    for i in 0..21 { groups.push(promenade(i,t)) }
+    for i in 0..63 { groups.push(promenade(i,t)) }
     let people: Vec<Visitor> = []
     for i in 0..groups.len() {
         let a = groups[i]
         let file = 0.0
         // Keep the storefront side for resting parties and walk around them.
-        let wall = if i < 6 || (i >= 12 && i < 15) { -1.0 } else { 1.0 }
+        let wall = if (i%21 < 6 || (i%21 >= 12 && i%21 < 15)) != (i/21 == 1) { -1.0 } else { 1.0 }
         let lane_side = a.direction
         for j in 0..groups.len() {
             if i == j { continue }
@@ -103,26 +113,26 @@ priv fn step_visitors(previous: [Visitor],t: f64,dt: f64) -> Vec<Visitor> {
             }
         }
         file = file*a.pace
-        let count = 2+(i*7+2)%3
+        let count = party_size(i,seed)
         for k in 0..count {
             let side = if k%2 == 0 { -1.0 } else { 1.0 }
             let index = people.len()
-            if a.pace == 0.0 && index < previous.len() && previous[index].resting {
-                people.push(previous[index].clone())
-                continue
-            }
             let lane = side*6.0*(1.0-file)+file*10.0*lane_side
             let rank = k.to_f64()-0.5*(count-1).to_f64()
-            let along = ((k/2).to_f64()*16.0-5.0+side*2.7)*(1.0-file)+rank*15.0*file
+            let along = (((k/2).to_f64()-(count/2).to_f64()*0.5)*13.0+side*2.7)*(1.0-file)+rank*11.0*file
             let lateral = lane+(1.0-a.pace)*wall*7.0
             let dx = if a.vertical { -lateral } else { along }
             let dy = if a.vertical { along } else { lateral }
             let face = if a.pace == 0.0 {
                 if dx > 0.0 { -1.0 } else { 1.0 }
             } else if a.vertical { 1.0 } else { a.direction }
-            people.push(Visitor { x: a.x+dx,y: a.y+dy,
-                face: face,face_y: if a.vertical && a.pace > 0.0 { a.direction } else { 0.0 },stride: 0.0,id: i*4+k,
+            let settled = a.pace == 0.0 && index < previous.len() && previous[index].resting
+            people.push(Visitor { x: if settled { previous[index].x } else { a.x+dx },
+                y: if settled { previous[index].y } else { a.y+dy },
+                face: face,face_y: if a.vertical && a.pace > 0.0 { a.direction } else { 0.0 },stride: 0.0,id: i*12+k,
                 phase: a.distance*0.5+k.to_f64()*1.7,stalled: 0.0,waypoint_x: 0.0,waypoint_y: 0.0,
+                draw_x: 0.0,draw_y: 0.0,glide_x: 0.0,glide_y: 0.0,gait: 0.0,
+                vx: 0.0,vy: 0.0,turn_x: 0.0,turn_y: 0.0,turn_time: 0.0,
                 detour: 0.0,lag: 0.0,resting: a.pace == 0.0 })
         }
     }
@@ -156,17 +166,26 @@ priv fn step_visitors(previous: [Visitor],t: f64,dt: f64) -> Vec<Visitor> {
     // Resolve the next walking step rather than the distant goal. Alternate
     // spacing and speed limits so that a newcomer cannot step through a queue.
     limit_walk(mut people,previous,dt)
-    for _ in 0..5 {
+    // Ease every steering request before resolving contacts. Keep clearance immediate.
+    let inertia = std.f64.exp(-dt/0.095)
+    for i in 0..previous.len() {
+        let p = previous[i]
+        if people[i].resting { continue }
+        people[i].x += inertia*(p.x+p.vx*dt-people[i].x)
+        people[i].y += inertia*(p.y+p.vy*dt-people[i].y)
+    }
+    let passes: u64 = if previous.is_empty() { 32 } else { 5 }
+    for _ in 0..passes {
         for i in 0..people.len() {
             for j in 0..i {
                 let dx = people[i].x-people[j].x
                 let dy = people[i].y-people[j].y
                 if std.f64.abs(dx) > 12.0 || std.f64.abs(dy) > 12.0 { continue }
                 let d = std.f64.max(0.01,std.f64.hypot(dx,dy))
-                let gap = if previous.is_empty() { 12.0 } else { 10.0 }
+                let gap = 10.0f64
                 if d >= gap { continue }
-                let a = !people[i].resting
-                let b = !people[j].resting
+                let a = previous.is_empty() || !people[i].resting
+                let b = previous.is_empty() || !people[j].resting
                 let f = (gap-d)/d*if a && b { 0.5 } else { 1.0 }
                 if a {
                     people[i].x += dx*f
@@ -178,7 +197,23 @@ priv fn step_visitors(previous: [Visitor],t: f64,dt: f64) -> Vec<Visitor> {
                 }
             }
         }
+        for i in 0..people.len() {
+            let group = groups[people[i].id/12]
+            if group.vertical {
+                people[i].x = clamp(people[i].x,group.x-18.0,group.x+18.0)
+                people[i].y = clamp(people[i].y,90.0,842.0)
+            } else {
+                people[i].y = clamp(people[i].y,group.y-20.0,group.y+20.0)
+                people[i].x = clamp(people[i].x,117.0,1555.0)
+            }
+        }
         limit_walk(mut people,previous,dt)
+    }
+    if previous.is_empty() {
+        for i in 0..people.len() {
+            people[i].draw_x = people[i].x
+            people[i].draw_y = people[i].y
+        }
     }
     for i in 0..previous.len() {
         let p = previous[i]
@@ -212,7 +247,7 @@ priv fn visitor_order(move people: Vec<Visitor>) -> Vec<Visitor> {
     for i in 1..people.len() {
         let p = people[i].clone()
         let j = i
-        while j > 0 && people[j-1].y > p.y {
+        while j > 0 && people[j-1].draw_y > p.draw_y {
             people[j] = people[j-1].clone()
             j -= 1
         }
@@ -226,20 +261,57 @@ priv fn visitor_speed(lag: f64) -> f64 {
 }
 
 priv fn animate_step(mut q: Visitor,p: Visitor,dt: f64) {
-    let dx = q.x-p.x
-    let dy = q.y-p.y
+    let seconds = std.f64.max(0.00001,dt)
+    q.vx = (q.x-p.x)/seconds
+    q.vy = (q.y-p.y)/seconds
+    // Apply one damped response after all steering, contact and wall corrections.
+    // Keep the simulation positions exact so clearance does not depend on rendering.
+    let rate = 18.0
+    let decay = std.f64.exp(-rate*dt)
+    let x_gap = p.draw_x-q.x
+    let y_gap = p.draw_y-q.y
+    let ax = p.glide_x+rate*x_gap
+    let ay = p.glide_y+rate*y_gap
+    q.draw_x = q.x+(x_gap+ax*dt)*decay
+    q.draw_y = q.y+(y_gap+ay*dt)*decay
+    q.glide_x = (p.glide_x-rate*ax*dt)*decay
+    q.glide_y = (p.glide_y-rate*ay*dt)*decay
+    let dx = q.draw_x-p.draw_x
+    let dy = q.draw_y-p.draw_y
     let d = std.f64.hypot(dx,dy)
-    let speed = d/std.f64.max(0.00001,dt)
-    q.phase = p.phase+d*0.5
-    q.stride = clamp(speed/9.0,0.0,1.0)*std.f64.sin(q.phase)
-    if speed > 1.0 {
-        if std.f64.abs(dx) > std.f64.abs(dy) {
-            q.face = if dx > 0.0 { 1.0 } else { -1.0 }
-            q.face_y = 0.0
+    let speed = d/seconds
+    let effort = clamp((speed-2.0)/7.0,0.0,1.0)
+    q.gait = effort+(p.gait-effort)*decay
+    if q.gait < 0.001 { q.gait = 0.0 }
+    q.phase = p.phase+if speed > 2.0 { d*0.5 } else { 0.0 }
+    q.stride = q.gait*std.f64.sin(q.phase)
+    let x = q.face
+    let y = q.face_y
+    q.face = p.face
+    q.face_y = p.face_y
+    q.turn_time = 0.0
+    let moving = std.f64.hypot(q.vx,q.vy) > 2.0
+    if !q.resting || moving {
+        if !moving || speed <= 2.0 { return }
+        // Favour the current axis near diagonals. Tiny corrections should not turn the body.
+        let bias = if p.face_y == 0.0 { 1.22 } else { 0.82 }
+        if std.f64.abs(q.vx)*bias > std.f64.abs(q.vy) {
+            x = if q.vx > 0.0 { 1.0 } else { -1.0 }
+            y = 0.0
         } else {
-            q.face = 1.0
-            q.face_y = if dy > 0.0 { 1.0 } else { -1.0 }
+            x = 1.0
+            y = if q.vy > 0.0 { 1.0 } else { -1.0 }
         }
+    }
+    if x == p.face && y == p.face_y { return }
+    q.turn_x = x
+    q.turn_y = y
+    q.turn_time = dt
+    if p.turn_x == x && p.turn_y == y { q.turn_time += p.turn_time }
+    if q.turn_time >= 0.18 {
+        q.face = x
+        q.face_y = y
+        q.turn_time = 0.0
     }
 }
 
