@@ -1,0 +1,251 @@
+namespace meadow
+
+priv struct SaveReader { priv data: Vec<u64>,priv pos: u64,priv bad: bool }
+
+priv fn take_word(mut r: SaveReader) -> u64 {
+    if r.pos >= r.data.len() { r.bad = true
+        return 0 }
+    r.pos += 1
+    r.data[r.pos-1]
+}
+
+priv fn bounded(mut r: SaveReader,limit: u64) -> u64 {
+    let n = take_word(mut r)
+    if n <= limit { return n }
+    r.bad = true
+    0
+}
+
+priv fn take_real(mut r: SaveReader) -> f64 {
+    let v = std.f64.from_bits(take_word(mut r))
+    if std.f64.is_finite(v) { return v }
+    r.bad = true
+    0.0
+}
+
+priv fn flag(b: bool) -> u64 { if b { 1 } else { 0 } }
+
+priv fn actor_kinds() -> Vec<Kind> {
+    [.Walker,.Soldier,.Redcap,.Machine,.Automaton,.Beast,.Cinder,.Leviathan,.Scorpion,.Watcher]
+}
+priv fn drops() -> Vec<Supply> { [.Empty,.Shield,.Medical,.Cash,.Mystery] }
+priv fn modes() -> Vec<Weapon> { [.Single,.Triple,.Fan,.Beam,.Burst] }
+
+priv fn store_group(mut data: Vec<u64>,group: [Actor]) {
+    data.push(group.len())
+    let kinds = actor_kinds()
+    let supplies = drops()
+    for p in group {
+        for i in 0..kinds.len() { if p.kind == kinds[i] { data.push(i) } }
+        for i in 0..supplies.len() { if p.drop == supplies[i] { data.push(i) } }
+        for i in 0..supplies.len() { if p.echo == supplies[i] { data.push(i) } }
+        for n in [p.world,p.hp,p.shield,p.gear,p.health_pips,p.shield_pips,p.saved_fraction,p.cash,p.points,p.kills,p.caches,p.remaining,
+            flag(p.fallen),flag(p.muddy),flag(p.deferred),flag(p.pending_spin)] { data.push(n) }
+        for v in [p.x,p.y,p.angle,p.height,p.stride,p.arrival,p.exposed,p.recent,p.tilt,p.embarked,p.cooldown,p.interval,
+            p.recoil,p.flash,p.drop_x,p.drop_y,p.drop_age,p.echo_age] { data.push(std.f64.to_bits(v)) }
+    }
+}
+
+priv fn read_group(mut r: SaveReader) -> Vec<Actor> {
+    let group: Vec<Actor> = []
+    let kinds = actor_kinds()
+    let supplies = drops()
+    let count = bounded(mut r,1024)
+    for i in 0..count {
+        if r.bad { break }
+        let p = actor(kinds[bounded(mut r,kinds.len()-1)],0.0,0.0,0.0)
+        p.drop = supplies[bounded(mut r,supplies.len()-1)]
+        p.echo = supplies[bounded(mut r,supplies.len()-1)]
+        p.world = bounded(mut r,world_count()-1)
+        p.hp = take_word(mut r)
+        p.shield = take_word(mut r)
+        p.gear = bounded(mut r,6)
+        p.health_pips = take_word(mut r)
+        p.shield_pips = take_word(mut r)
+        p.saved_fraction = take_word(mut r)
+        p.cash = take_word(mut r)
+        p.points = take_word(mut r)
+        p.kills = take_word(mut r)
+        p.caches = take_word(mut r)
+        p.remaining = take_word(mut r)
+        p.fallen = take_word(mut r) != 0
+        p.muddy = take_word(mut r) != 0
+        p.deferred = take_word(mut r) != 0
+        p.pending_spin = take_word(mut r) != 0
+        p.x = take_real(mut r)
+        p.y = take_real(mut r)
+        p.angle = take_real(mut r)
+        p.height = take_real(mut r)
+        p.stride = take_real(mut r)
+        p.arrival = take_real(mut r)
+        p.exposed = take_real(mut r)
+        p.recent = take_real(mut r)
+        p.tilt = take_real(mut r)
+        p.embarked = take_real(mut r)
+        p.cooldown = take_real(mut r)
+        p.interval = take_real(mut r)
+        p.recoil = take_real(mut r)
+        p.flash = take_real(mut r)
+        p.drop_x = take_real(mut r)
+        p.drop_y = take_real(mut r)
+        p.drop_age = take_real(mut r)
+        p.echo_age = take_real(mut r)
+        group.push(move p)
+    }
+    group
+}
+
+priv fn store_pool(mut data: Vec<u64>,pool: GamePool,games: [Challenge]) {
+    let mask: u64 = 0
+    let last: u64 = 0
+    for i in 0..games.len() {
+        if pool.started && pool.last == games[i] { last = i+1 }
+        for game in pool.pool { if game == games[i] { mask |= 1 << i } }
+    }
+    data.push(last)
+    data.push(mask)
+}
+
+priv fn read_pool(mut r: SaveReader,games: [Challenge]) -> GamePool {
+    let pool = game_pool()
+    let last = bounded(mut r,games.len())
+    let mask = take_word(mut r)
+    if last > 0 {
+        pool.started = true
+        pool.last = games[last-1]
+    }
+    for i in 0..games.len() { if (mask & (1 << i)) != 0 { pool.pool.push(games[i]) } }
+    pool
+}
+
+priv struct Run {
+    priv seed: u64
+    priv world: u64
+    priv seconds: f64
+    priv time: f64
+    priv x: f64
+    priv y: f64
+    priv zoom: f64
+    priv shopping: bool
+    priv porch: bool
+    priv rng: std.rand.Rng
+    priv wind: std.rand.Rng
+    priv group: Vec<Actor>
+    priv saved: Vec<Vec<Actor>>
+    priv visited: Vec<bool>
+    priv shots: Vec<Shot>
+    priv birds: Vec<Flight>
+    priv map: Chart
+    priv bag: GameBag
+    priv bonus: Spin
+}
+
+// The seed reconstructs static districts and galaxy links. Only dynamic state is stored.
+priv fn encode_run(run: Run) -> Vec<u64> {
+    let p = run.group[0]
+    let data: Vec<u64> = [run.seed,run.world,p.points,p.kills,p.hp,p.shield,p.cash,run.rng.state,run.wind.state,flag(run.shopping),flag(run.porch)]
+    let map = run.map
+    data.push(flag(map.active))
+    data.push(map.origin)
+    data.push(map.destination)
+    for v in [run.seconds,run.time,run.x,run.y,run.zoom,map.x,map.y,map.scale,map.elapsed,map.pulse,map.blocked] {
+        data.push(std.f64.to_bits(v))
+    }
+    store_group(mut data,run.group)
+    for i in 0..world_count() {
+        data.push(flag(run.visited[i]))
+        store_group(mut data,run.saved[i])
+    }
+    data.push(run.shots.len())
+    let weapons = modes()
+    for b in run.shots {
+        for i in 0..weapons.len() { if weapons[i] == b.mode { data.push(i) } }
+        for n in [b.owner,b.power,flag(b.beam),flag(b.blue)] { data.push(n) }
+        for v in [b.next_hit,b.charge,b.length,b.x,b.y,b.z,b.vx,b.vy,b.flame] { data.push(std.f64.to_bits(v)) }
+    }
+    data.push(run.birds.len())
+    for bird in run.birds {
+        data.push(bird.kind)
+        for v in [bird.x,bird.y,bird.angle,bird.bend,bird.timer] { data.push(std.f64.to_bits(v)) }
+    }
+    if p.pending_spin { store_bonus(mut data,run.bonus) }
+    store_pool(mut data,run.bag.chance,chances())
+    store_pool(mut data,run.bag.skill,skills())
+    store_pool(mut data,run.bag.puzzle,puzzles())
+    data
+}
+
+priv fn open_run(move data: Vec<u64>,fresh: u64) -> Option<Run> {
+    let resume = !data.is_empty()
+    if resume && data.len() < 25 { return .None }
+    let seed = if resume { data[0] } else { fresh }
+    let run = Run { seed: seed,world: 0,seconds: 0.0,time: 0.0,x: 0.0,y: 0.0,zoom: 1.0,shopping: false,porch: false,
+        rng: std.rand.seeded(seed),wind: std.rand.seeded(seed),group: [],saved: empty_worlds(),visited: Vec.filled<bool>(world_count(),false),
+        shots: [],birds: [],map: chart_at(seed),bag: game_bag(),bonus: empty_spin() }
+    run.visited[0] = true
+    if !resume { return .Some(move run) }
+    let r = SaveReader { data: move data,pos: 1,bad: false }
+    run.world = bounded(mut r,world_count()-1)
+    r.pos = 7
+    run.rng.state = take_word(mut r)
+    run.wind.state = take_word(mut r)
+    run.shopping = take_word(mut r) != 0
+    run.porch = take_word(mut r) != 0
+    run.map.active = take_word(mut r) != 0
+    run.map.origin = bounded(mut r,world_count()-1)
+    run.map.destination = bounded(mut r,world_count()-1)
+    run.seconds = take_real(mut r)
+    run.time = take_real(mut r)
+    run.x = take_real(mut r)
+    run.y = take_real(mut r)
+    run.zoom = take_real(mut r)
+    run.map.x = take_real(mut r)
+    run.map.y = take_real(mut r)
+    run.map.scale = take_real(mut r)
+    run.map.elapsed = take_real(mut r)
+    run.map.pulse = take_real(mut r)
+    run.map.blocked = take_real(mut r)
+    if run.zoom < min_zoom() || run.zoom > 16.0 || run.seconds < 0.0 || run.seconds > 1.0e10 { return .None }
+    run.group = read_group(mut r)
+    if r.bad || run.group.is_empty() || run.group[0].kind != .Soldier || run.group[0].world != run.world || run.group[0].fallen { return .None }
+    for i in 0..world_count() {
+        run.visited[i] = take_word(mut r) != 0
+        run.saved[i] = read_group(mut r)
+    }
+    let weapons = modes()
+    let count = bounded(mut r,4096)
+    for i in 0..count {
+        let b = launch(run.group[0],0,0.0)
+        b.mode = weapons[bounded(mut r,weapons.len()-1)]
+        b.owner = bounded(mut r,run.group.len()-1)
+        b.power = take_word(mut r)
+        b.beam = take_word(mut r) != 0
+        b.blue = take_word(mut r) != 0
+        b.next_hit = take_real(mut r)
+        b.charge = take_real(mut r)
+        b.length = take_real(mut r)
+        b.x = take_real(mut r)
+        b.y = take_real(mut r)
+        b.z = take_real(mut r)
+        b.vx = take_real(mut r)
+        b.vy = take_real(mut r)
+        b.flame = take_real(mut r)
+        run.shots.push(move b)
+    }
+    let flocks = bounded(mut r,64)
+    for i in 0..flocks {
+        let kind = bounded(mut r,3)
+        let x = take_real(mut r)
+        let y = take_real(mut r)
+        let angle = take_real(mut r)
+        let bend = take_real(mut r)
+        let timer = take_real(mut r)
+        run.birds.push(Flight { kind: kind,x: x,y: y,angle: angle,bend: bend,timer: timer })
+    }
+    if run.group[0].pending_spin { run.bonus = read_bonus(mut r) }
+    run.bag.chance = read_pool(mut r,chances())
+    run.bag.skill = read_pool(mut r,skills())
+    run.bag.puzzle = read_pool(mut r,puzzles())
+    if r.bad || r.pos != r.data.len() { return .None }
+    .Some(move run)
+}

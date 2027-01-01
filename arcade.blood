@@ -7,6 +7,13 @@ priv struct GamePool { priv pool: Vec<Challenge>,priv last: Challenge,priv start
 priv fn game_pool() -> GamePool { GamePool { pool: [],last: .Spin,started: false } }
 priv fn game_bag() -> GameBag { GameBag { skill: game_pool(),puzzle: game_pool(),chance: game_pool() } }
 
+priv fn all_games() -> Vec<Challenge> {
+    let games = chances()
+    for game in skills() { games.push(game) }
+    for game in puzzles() { games.push(game) }
+    games
+}
+
 priv fn chances() -> Vec<Challenge> {
     [.Spin,.Slots,.Chests,.Dice,.Scratch,.Plinko,.Cards,.Lottery]
 }

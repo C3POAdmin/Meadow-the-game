@@ -23,8 +23,8 @@ pub fn main() -> u8 {
     0
 }
 
-priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>,mut bag: GameBag) -> bool needs { Win, Gl, Wave } {
-    grass()
+priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>,name: u64,mut run: Run) -> bool needs { Win, Gl, Wave } {
+    landscape(run.world)
     stone_texture(13)
     stone_texture(14)
     stone_texture(15)
@@ -37,36 +37,37 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>,mut bag:
     Win.frequency(mut freq)
     Win.counter(mut last)
     let drag = Drag { left: false,active: false, fire: false, moved: false, x: 0, y: 0 }
-    let x: f64 = 0.0
-    let y: f64 = 0.0
-    let zoom: f64 = 1.0
+    let x = run.x
+    let y = run.y
+    let zoom = run.zoom
     let first_frame = true
     let waiting_for_motion = true
     let landing_x: f64 = 0.0
     let landing_y: f64 = 0.0
-    let map = chart_at(last.to_u64())
-    let departure: i64 = 0
-    let world: u64 = 0
-    let saved = empty_worlds()
-    let birds: Vec<Flight> = []
-    let wind = std.rand.seeded(last.to_u64())
-    let seed = last.to_u64()
-    let blocks = district(0,seed)
-    let spin = empty_spin()
-    let shopping = false
-    let on_porch = false
+    let map = run.map.clone()
+    let bag = run.bag.clone()
+    let departure = last
+    let world = run.world
+    let saved = std.mem.take(mut run.saved)
+    let birds = std.mem.take(mut run.birds)
+    let wind = run.wind.clone()
+    let seed = run.seed
+    let blocks = district(world,seed)
+    let shopping = run.shopping
+    let on_porch = run.porch
     let spent: f64 = 0.0
-    let cached = bake_castle(blocks,0)
-    let rng = std.rand.seeded(last.to_u64())
-    let group = populate(blocks,mut rng)
-    let shots: Vec<Shot> = []
+    let cached = bake_castle(blocks,world)
+    let rng = run.rng.clone()
+    let group = std.mem.take(mut run.group)
+    if group.is_empty() { group = inhabitants(world,blocks,mut rng) }
+    let spin = run.bonus.clone()
+    let shots = std.mem.take(mut run.shots)
     let started = last
-    let visited = Vec.filled<bool>(world_count(),false)
-    visited[0] = true
+    let visited = std.mem.take(mut run.visited)
     let rank: u64 = 0
     let shown: i64 = -1
     let persisted = true
-    let time: f64 = 0.0
+    let time = run.time
     let dt: f64 = 0.0
     let wheel: f64 = 1.0
     let dx: f64 = 0.0
@@ -77,7 +78,7 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>,mut bag:
     let h: f64 = 500.0
     let previous_full = full
     let frame_start = last
-    let pause: PauseMode = .Playing
+    let pause: PauseMode = if shopping || group[0].pending_spin { .Hidden } else { .Playing }
     let was_paused = false
     let pointer_hidden = false
     while poll(window,shown,mut pause,mut full, mut drag, freq, mut last, mut dt, mut wheel, mut dx, mut dy, mut mx, mut my, mut w, mut h) {
@@ -94,9 +95,12 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>,mut bag:
         if hovered_control(full,w,h,mx,my) != .None { drag.moved = false }
         if first_frame {
             first_frame = false
+            frame_ticks = 0
             landing_x = mx
             landing_y = my
-            started = last
+            started = last-(run.seconds*freq.to_f64()).to_i64()
+            departure = last-(map.elapsed*freq.to_f64()).to_i64()
+            dt = 0.0
         }
         if pause == .Paused || was_paused {
             started += frame_ticks
@@ -278,13 +282,16 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>,mut bag:
         if group[0].fallen {
             let worlds: u64 = 0
             for seen in visited { if seen { worlds += 1 } }
-            let row = ResultRow { points: group[0].points,kills: group[0].kills,worlds: worlds,seconds: ((last-started)/freq).to_u64() }
+            let row = ResultRow { name: name,points: group[0].points,kills: group[0].kills,worlds: worlds,seconds: ((last-started)/freq).to_u64() }
             pause = .Hidden
             // The other build may have finished a run since this one started.
             let latest = load_scores()
             if latest.len() >= board.len() { board = move latest }
             rank = insert_score(mut board,row)
             persisted = save_scores(board)
+            if !persist_player(name,[]) {
+                profile_warning("Meadow could not clear this fallen run. Check that the game folder is writable.")
+            }
             group[0].tilt = 90.0
             if drag.active {
                 Win.release()
@@ -333,6 +340,29 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>,mut bag:
     }
     movement_pointer(mut pointer_hidden,false)
     silence(output)
+    if name != 0 && rank == 0 {
+        run.world = world
+        run.time = time
+        if !first_frame { run.seconds = (last-started).to_f64()/freq.to_f64() }
+        run.x = x
+        run.y = y
+        run.zoom = zoom
+        run.map = move map
+        run.shopping = shopping
+        run.porch = on_porch
+        run.visited = move visited
+        run.rng = move rng
+        run.wind = move wind
+        run.saved = move saved
+        run.group = move group
+        run.birds = move birds
+        run.shots = move shots
+        run.bonus = move spin
+        run.bag = move bag
+        if !persist_player(name,encode_run(run)) {
+            profile_warning("Meadow could not save your run. Check that the game folder is writable.")
+        }
+    }
     false
 }
 

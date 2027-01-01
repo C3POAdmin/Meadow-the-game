@@ -1,12 +1,5 @@
 namespace meadow
 
-priv fn lab_games() -> Vec<Challenge> {
-    let games = chances()
-    for game in skills() { games.push(game) }
-    for game in puzzles() { games.push(game) }
-    games
-}
-
 priv fn lab_half(i: u64) -> (f64,f64) {
     if i < 24 { (128.0,22.0) } else { (127.0,31.0) }
 }
@@ -81,7 +74,7 @@ priv fn lab_picker(games: [Challenge],p: Actor,hover: u64) needs { Gl } {
 
 priv fn run_lab(window: u64,mut full: bool) needs { Win, Gl, Wave } {
     atlas()
-    let games = lab_games()
+    let games = all_games()
     let p = actor(.Soldier,0.0,0.0,0.0)
     p.hp = 50
     p.shield = 25
@@ -143,7 +136,7 @@ priv fn run_lab(window: u64,mut full: bool) needs { Win, Gl, Wave } {
 test "lab picker opens all games with isolated equipment and reward settings" {
     let p = actor(.Soldier,0.0,0.0,0.0)
     let bag = game_bag()
-    let games = lab_games()
+    let games = all_games()
     let rng = std.rand.seeded(4)
     let spin = empty_spin()
     for i in 0..30 {

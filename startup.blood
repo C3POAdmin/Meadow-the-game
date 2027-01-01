@@ -172,9 +172,18 @@ priv fn start_hit(x: f64,y: f64,state: ReleaseState) -> StartAction {
     .Wait
 }
 priv fn launch_session(window: u64,mut full: bool) needs { Win, Gl, Wave } {
-    let board: Vec<ResultRow> = []
-    let bag = game_bag()
-    while play_round(window,mut full,mut board,mut bag) {
+    let board = load_scores()
+    let .Some(profile) = choose_player(window,mut full,board) else { return }
+    let name = profile.name
+    let data = std.mem.take(mut profile.data)
+    loop {
+        let seed: i64 = 0
+        Win.counter(mut seed)
+        let .Some(run) = open_run(std.mem.take(mut data),seed.to_u64()) else {
+            profile_warning("This saved game could not be read. Your save has been left unchanged.")
+            return
+        }
+        if !play_round(window,mut full,mut board,name,mut run) { return }
         let _ = Win.release()
     }
 }

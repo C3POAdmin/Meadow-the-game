@@ -1,0 +1,107 @@
+namespace meadow
+
+priv fn player_scale(w: f64,h: f64) -> f64 {
+    std.f64.min(1.0,std.f64.min(w/570.0,h/410.0))
+}
+
+priv fn player_row(i: u64) -> f64 { -166.0+i.to_f64()*63.0 }
+
+priv fn player_hit(x: f64,y: f64,typing: bool) -> u64 {
+    if std.f64.abs(y-293.0) <= 34.0 && std.f64.abs(std.f64.abs(x)-250.0) <= 234.0 {
+        return if x < 0.0 { 6 } else { 7 }
+    }
+    if typing { return 99 }
+    if std.f64.abs(y-219.0) <= 21.0 && std.f64.abs(std.f64.abs(x)-408.0) <= 76.0 {
+        return if x < 0.0 { 8 } else { 9 }
+    }
+    if std.f64.abs(x) <= 484.0 {
+        for i in 0..6 { if std.f64.abs(y-player_row(i)) <= 28.0 { return i } }
+    }
+    99
+}
+
+priv fn player_card(p: Profile,board: [ResultRow],y: f64,hot: bool) needs { Gl } {
+    let best: u64 = 0
+    for r in board { if r.name == p.name && r.points > best { best = r.points } }
+    let resume = !p.data.is_empty()
+    let accent: u32 = if resume { hue(p.data[1]) } else { 0x78b5e8 }
+    Gl.begin(7)
+    box(0.0,y,484.0,28.0,if hot { 0x67ecc0 } else { 0x293f5b })
+    box(0.0,y,482.0,26.0,if hot { 0x1e4251 } else { 0x12203a })
+    box(-480.0,y,4.0,27.0,accent)
+    Gl.end()
+    label(player_name(p.name),-390.0,y-8.0,2.3,0xf6faff)
+    if resume {
+        label(world_name(p.data[1]),-210.0,y-7.0,1.9,0xbbdfff)
+        label("${p.data[2]}",-43.0,y-7.0,2.1,0xffd471)
+        label("${p.data[3]}",70.0,y-7.0,2.1,0xff907a)
+        label("${p.data[4]}%",173.0,y-7.0,2.1,0x74f5c3)
+        label("${p.data[5]}%",285.0,y-7.0,2.1,0x82beff)
+    } else { label("NEW RUN",-210.0,y-7.0,2.0,0x74f5c3) }
+    label("$best",418.0,y-7.0,2.1,0xffd471)
+}
+
+priv fn player_screen(players: [Profile],board: [ResultRow],page: u64,typing: bool,name: u64,w: f64,h: f64,mx: f64,my: f64) needs { Gl } {
+    projection(w,h)
+    Gl.disable(0x0de1)
+    Gl.enable(0x0be2)
+    Gl.blend(0x0302,0x0303)
+    Gl.begin(7)
+    box(w,h,w,h,0x060d1c)
+    for i in 0..850 {
+        let x = hash(i.to_u32(),71)%65536
+        let y = hash(i.to_u32(),45)%65536
+        box(x.to_f64()*w/32768.0,y.to_f64()*h/32768.0,0.8,0.8,0x58728a)
+    }
+    Gl.end()
+    let scale = player_scale(w,h)
+    let hot = player_hit(mx/scale,my/scale,typing)
+    Gl.translate(w,h,0.0)
+    Gl.scale(scale,scale,1.0)
+    Gl.begin(7)
+    box(0.0,0.0,521.0,376.0,0x365777)
+    box(0.0,0.0,519.0,374.0,0x0b1529)
+    box(0.0,-374.0,520.0,2.0,0x68ebbb)
+    Gl.end()
+    label(if typing { "NEW USER" } else { "CHOOSE A PLAYER" },0.0,-335.0,5.0,0xabffde)
+    let valid = new_name_valid(players,name)
+    if typing {
+        label("TYPE A NAME USING 1 TO 8 LETTERS OR NUMBERS",0.0,-196.0,2.4,0xb4cae7)
+        Gl.begin(7)
+        box(0.0,-44.0,238.0,57.0,0x81ecca)
+        box(0.0,-44.0,236.0,55.0,0x071022)
+        Gl.end()
+        if name != 0 { label(player_name(name),0.0,-66.0,6.0,0xffffff) }
+        else { label("YOUR NAME",0.0,-56.0,3.4,0x506681) }
+        if !valid && name != 0 { label("NAME TAKEN",0.0,53.0,2.5,0xff907a) }
+        label("PRESS ENTER TO START OR ESC TO CANCEL",0.0,151.0,2.3,0xa2bdd9)
+    } else if players.is_empty() {
+        label("NO PLAYERS YET",0.0,-86.0,3.5,0xffffff)
+        label("CREATE A USER TO SAVE YOUR GAME ON EXIT",0.0,0.0,2.5,0xabcae8)
+        label("FALLING ENDS THE RUN BUT KEEPS YOUR SCORES",0.0,56.0,2.2,0xabcae8)
+    } else {
+        let headers = ["PLAYER","WORLD","POINTS","KILLS","HEALTH","SHIELD","BEST"]
+        let xs = [-390.0f64,-210.0,-43.0,70.0,173.0,285.0,418.0]
+        for i in 0..7 { label(headers[i],xs[i],-239.0,2.0,0xa6bfdc) }
+        for i in 0..6 {
+            let j = page*6+i
+            if j < players.len() { player_card(players[j],board,player_row(i),hot == i) }
+        }
+        if page > 0 { label("PREVIOUS",-408.0,211.0,2.0,if hot == 8 { 0xffffff } else { 0x83caff }) }
+        if (page+1)*6 < players.len() { label("NEXT",408.0,211.0,2.0,if hot == 9 { 0xffffff } else { 0x83caff }) }
+        label("SELECT A PLAYER TO START OR RESUME",0.0,211.0,2.0,0xa9c3de)
+    }
+    for i in 0..2 {
+        let x = if i == 0 { -250.0 } else { 250.0 }
+        let enabled = i == 1 || !typing || valid
+        let tint: u32 = if !enabled { 0x475b76 } else if i == 0 { 0x65edb7 } else { 0x9ecbff }
+        let filled = enabled && hot == i+6
+        Gl.begin(7)
+        box(x,293.0,234.0,34.0,tint)
+        if !filled { box(x,293.0,232.0,32.0,0x112039) }
+        Gl.end()
+        let text = if typing { if i == 0 { "START GAME" } else { "CANCEL" } } else if i == 0 { "NEW USER" } else { "GUEST QUICK START" }
+        label(text,x,283.0,2.8,if filled { 0x071728 } else { tint })
+    }
+    label("GUEST RUNS ARE NOT SAVED",0.0,344.0,1.8,0x8ea6c6)
+}

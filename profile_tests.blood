@@ -1,0 +1,125 @@
+namespace meadow
+
+test "profile names fit eight letters and legacy scores remain visible" {
+    let name: u64 = 0
+    for c in [65u64,66,67,68,69,70,71,88,90] { name = name_key(name,c) }
+    assert player_name(name) == "ABCDEFGX"
+    assert player_name(name_key(name,8)) == "ABCDEFG"
+    let old = decode_scores([0x4d4541444f570001,1,99,3,2,60])
+    assert old.len() == 1 && player_name(old[0].name) == "GUEST"
+    old[0].name = name
+    assert decode_scores(encode_scores(old))[0].name == name
+}
+
+test "profile stream continues where it stopped" {
+    let rng = std.rand.seeded(10)
+    let _ = rng.unit()
+    let restored = std.rand.seeded(0)
+    restored.state = rng.state
+    assert rng.unit() == restored.unit()
+}
+
+test "profile run restores galaxy player enemies drops shots and no repeat pools" {
+    let .Some(run) = open_run([],715) else { assert false
+        return }
+    let blocks = district(0,run.seed)
+    run.group = populate(blocks,mut run.rng)
+    run.group[0].cash = 97
+    run.group[0].gear = 5
+    run.group[1].fallen = true
+    run.group[1].drop = .Shield
+    let next = district(1,run.seed)
+    travel_to(mut run.group,mut run.saved,1,next,mut run.rng)
+    run.world = 1
+    run.visited[1] = true
+    run.group[0].hp = 58
+    run.group[0].x = 107.25
+    run.seconds = 95.5
+    run.shots.push(launch(run.group[0],0,0.8))
+    run.birds = flights(900.0,540.0)
+    let _ = draw_from(mut run.bag.puzzle,mut run.rng,puzzles())
+    let data = encode_run(run)
+    let .Some(copy) = open_run(data.clone(),952) else { assert false
+        return }
+    assert copy.seed == 715 && copy.map.nodes[6].links == run.map.nodes[6].links
+    assert copy.saved[0][0].fallen && copy.saved[0][0].drop == .Shield
+    assert copy.group[0].cash == 97 && copy.group[0].x == 107.25 && copy.group[0].hp == 58
+    assert copy.visited[1] && copy.bag.puzzle.pool.len() == 7 && copy.shots.len() == 1
+    let again = encode_run(copy)
+    assert data.len() == again.len()
+    for i in 0..data.len() { assert data[i] == again[i] }
+    let players: Vec<Profile> = []
+    update_player(mut players,65,move data)
+    update_player(mut players,66,move again)
+    update_player(mut players,0,[])
+    update_player(mut players,65,[])
+    let words = encode_players(players)
+    let .Some(back) = decode_players(words) else { assert false
+        return }
+    assert back.len() == 2 && back[0].data.is_empty() && !back[1].data.is_empty()
+    words[6] = 0
+    if decode_players(words) is .Some(_) { assert false }
+}
+
+test "profile saves every mini game in progress" {
+    let rng = std.rand.seeded(56)
+    let p = actor(.Soldier,0.0,0.0,0.0)
+    p.pending_spin = true
+    for game in all_games() {
+        let spin = bonus_for(game,mut rng,p)
+        tick_bonus(mut spin,0.02,true,0.0,0.0,mut p)
+        tick_bonus(mut spin,0.05,false,0.0,0.0,mut p)
+        let words: Vec<u64> = []
+        store_bonus(mut words,spin)
+        let r = SaveReader { data: words.clone(),pos: 0,bad: false }
+        let back = read_bonus(mut r)
+        assert !r.bad && r.pos == words.len() && back.skill.kind == game
+        let next: Vec<u64> = []
+        store_bonus(mut next,back)
+        assert words.len() == next.len()
+        for i in 0..words.len() { assert words[i] == next[i] }
+    }
+}
+
+test "profile file survives disk reload and removes only fallen progress" {
+    provide { Win } {
+        let file = "Meadow.test.${Win.ticks()}.profiles"
+        assert load_words(file).is_empty()
+        let players: Vec<Profile> = []
+        let .Some(run) = open_run([],1234) else { assert false
+            return }
+        let blocks = district(0,run.seed)
+        run.group = populate(blocks,mut run.rng)
+        run.group[0].gear = 6
+        run.group[0].pending_spin = true
+        run.bonus = bonus_for(.Safe,mut run.rng,run.group[0])
+        run.bonus.puzzle.cells.push(3)
+        update_player(mut players,65,encode_run(run))
+        assert save_words(file,encode_players(players))
+        let .Some(back) = decode_players(load_words(file)) else { assert false
+            return }
+        let .Some(copy) = open_run(back[0].data.clone(),999) else { assert false
+            return }
+        assert copy.seed == 1234 && copy.group[0].gear == 6
+        assert copy.bonus.puzzle.cells[0] == 3 && copy.bonus.skill.kind == .Safe
+        update_player(mut back,65,[])
+        assert save_words(file,encode_players(back))
+        let .Some(done) = decode_players(load_words(file)) else { assert false
+            return }
+        assert done[0].data.is_empty() && done[0].name == 65
+        assert Win.delete_file(sibling_path(file)) != 0
+    }
+}
+
+test "profile menu scales without overlapping names or buttons" {
+    let players: Vec<Profile> = [Profile { name: 65,data: [] }]
+    assert !new_name_valid(players,65) && !new_name_valid(players,0)
+    assert !new_name_valid(players,0x4755455354) && new_name_valid(players,66)
+    for i in 0..6 {
+        assert player_hit(0.0,player_row(i),false) == i
+        assert player_hit(0.0,player_row(i),true) == 99
+    }
+    assert player_hit(-250.0,293.0,false) == 6
+    assert player_hit(250.0,293.0,false) == 7
+    assert player_hit(408.0,219.0,false) == 9
+}

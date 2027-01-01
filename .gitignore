@@ -10,3 +10,5 @@
 /meadow
 *.scores
 *.scores.tmp
+Meadow.players
+Meadow.players.tmp

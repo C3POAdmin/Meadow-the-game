@@ -1,6 +1,7 @@
 namespace meadow
 
 @derive(Copy) priv struct ResultRow {
+    priv name: u64
     priv points: u64
     priv kills: u64
     priv worlds: u64
@@ -31,22 +32,25 @@ priv fn result_action(x: f64,y: f64,scale: f64) -> ResultAction {
 }
 
 priv fn encode_scores(board: [ResultRow]) -> Vec<u64> {
-    let words: Vec<u64> = [0x4d4541444f570001,board.len()]
+    let words: Vec<u64> = [0x4d4541444f570002,board.len()]
     for r in board {
         words.push(r.points)
         words.push(r.kills)
         words.push(r.worlds)
         words.push(r.seconds)
+        words.push(r.name)
     }
     words
 }
 
 priv fn decode_scores(words: [u64]) -> Vec<ResultRow> {
     let rows: Vec<ResultRow> = []
-    if words.len() < 2 || words[0] != 0x4d4541444f570001 || (words.len()-2)%4 != 0 || words[1] != (words.len()-2)/4 { return rows }
+    if words.len() < 2 { return rows }
+    let stride: u64 = match words[0] { 0x4d4541444f570001 => 4, 0x4d4541444f570002 => 5, _ => 0 }
+    if stride == 0 || (words.len()-2)%stride != 0 || words[1] != (words.len()-2)/stride { return rows }
     for i in 0..words[1] {
-        let j = 2+i*4
-        rows.push(ResultRow { points: words[j],kills: words[j+1],worlds: words[j+2],seconds: words[j+3] })
+        let j = 2+i*stride
+        rows.push(ResultRow { name: if stride == 5 { words[j+4] } else { 0 },points: words[j],kills: words[j+1],worlds: words[j+2],seconds: words[j+3] })
     }
     rows
 }
@@ -83,32 +87,44 @@ priv fn sibling_path(name: str) -> Vec<u16> needs { Win } {
 }
 
 priv fn load_scores() -> Vec<ResultRow> needs { Win } {
-    let handle = Win.file(sibling_path("Meadow.scores"),0x80000000,1,0,3,128,0)
-    let empty: Vec<ResultRow> = []
-    if handle == -1 { return empty }
+    decode_scores(load_words("Meadow.scores"))
+}
+
+priv fn load_words(file: str) -> Vec<u64> needs { Win } {
+    let handle = Win.file(sibling_path(file),0x80000000,1,0,3,128,0)
+    // Only a missing file starts an empty roster. Reject unreadable data.
+    let invalid: Vec<u64> = [0]
+    if handle == -1 {
+        if Win.file_error() == 2 { return [] }
+        return invalid
+    }
     let size: i64 = 0
     if Win.file_size(handle,mut size) == 0 || size < 16 || size > 67108864 || size%8 != 0 {
         let _ = Win.close_file(handle)
-        return empty
+        return invalid
     }
     let data = Vec.filled<u64>(size.to_u64()/8,0)
     let done: u32 = 0
     let ok = Win.read_file(handle,mut data,size.to_u32(),mut done,0)
     let _ = Win.close_file(handle)
-    if ok == 0 || done != size.to_u32() { return empty }
-    decode_scores(data)
+    if ok == 0 || done != size.to_u32() { return invalid }
+    data
 }
 
 priv fn save_scores(board: [ResultRow]) -> bool needs { Win } {
-    let temp = sibling_path("Meadow.scores.tmp")
+    save_words("Meadow.scores",encode_scores(board))
+}
+
+priv fn save_words(file: str,data: [u64]) -> bool needs { Win } {
+    if data.len() > 8388608 { return false }
+    let temp = sibling_path("${file}.tmp")
     let handle = Win.file(temp,0x40000000,0,0,2,128,0)
     if handle == -1 { return false }
-    let data = encode_scores(board)
     let bytes = (data.len()*8).to_u32()
     let done: u32 = 0
     let ok = Win.write_file(handle,data,bytes,mut done,0)
     let closed = Win.close_file(handle)
-    ok != 0 && closed != 0 && done == bytes && Win.replace_file(temp,sibling_path("Meadow.scores"),9) != 0
+    ok != 0 && closed != 0 && done == bytes && Win.replace_file(temp,sibling_path(file),9) != 0
 }
 
 priv fn results_scale(w: f64,h: f64) -> f64 {
@@ -176,10 +192,11 @@ priv fn results(board: [ResultRow],rank: u64,saved: bool,w: f64,h: f64,mx: f64,m
     stat_card(273.0,"POINTS","${row.points}",points_color)
     label("LEADERBOARD",-241.0,-190.0,3.0,0xf4f7ff)
     label("RANK $rank OF ${board.len()}",225.0,-184.0,2.0,0x55edb1)
-    label("RANK",-291.0,-144.0,2.0,0xa8bdd6)
-    label("WORLDS",-141.0,-144.0,2.0,worlds_color)
-    label("TIME",0.0,-144.0,2.0,0xa8bdd6)
-    label("KILLS",138.0,-144.0,2.0,kills_color)
+    label("RANK",-308.0,-144.0,2.0,0xa8bdd6)
+    label("NAME",-198.0,-144.0,2.0,0xa8bdd6)
+    label("WORLDS",-72.0,-144.0,2.0,worlds_color)
+    label("TIME",58.0,-144.0,2.0,0xa8bdd6)
+    label("KILLS",179.0,-144.0,2.0,kills_color)
     label("POINTS",284.0,-144.0,2.0,points_color)
     for i in 0..10 {
         let index = first+i
@@ -187,13 +204,13 @@ priv fn results(board: [ResultRow],rank: u64,saved: bool,w: f64,h: f64,mx: f64,m
         let place = index+1
         let current = place == rank
         let c: u32 = if current { 0x71ffcb } else if index < board.len() { 0xe0eaf7 } else { 0x51647a }
-        label("$place",-291.0,y,2.0,c)
-        if current { label("YOU",-226.0,y,2.0,c) }
+        label("$place",-308.0,y,2.0,c)
         if index >= board.len() { continue }
         let r = board[index]
-        label("${r.worlds}",-141.0,y,2.0,c)
-        label(duration_text(r.seconds),0.0,y,2.0,c)
-        label("${r.kills}",138.0,y,2.0,c)
+        label(player_name(r.name),-198.0,y,2.0,c)
+        label("${r.worlds}",-72.0,y,2.0,c)
+        label(duration_text(r.seconds),58.0,y,2.0,c)
+        label("${r.kills}",179.0,y,2.0,c)
         label("${r.points}",284.0,y,2.0,if current { c } else { 0xffffff })
     }
     if !saved { label("SCORES NOT SAVED TO DISK",0.0,289.0,2.0,0xff907a) }

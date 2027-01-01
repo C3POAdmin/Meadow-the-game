@@ -1,0 +1,160 @@
+namespace meadow
+
+priv fn store_list(mut data: Vec<u64>,items: [u64]) {
+    data.push(items.len())
+    for n in items { data.push(n) }
+}
+
+priv fn read_list(mut r: SaveReader) -> Vec<u64> {
+    let items: Vec<u64> = []
+    let count = bounded(mut r,r.data.len()-r.pos)
+    for i in 0..count { items.push(take_word(mut r)) }
+    items
+}
+
+priv fn store_item(mut data: Vec<u64>,p: Prize) {
+    let kinds = drops()
+    for i in 0..kinds.len() { if p.kind == kinds[i] { data.push(i) } }
+    data.push(p.amount)
+}
+
+priv fn read_item(mut r: SaveReader) -> Prize {
+    let kinds = drops()
+    let kind = kinds[bounded(mut r,kinds.len()-1)]
+    Prize { kind: kind,amount: take_word(mut r) }
+}
+
+// Freeze the board, not the mouse gesture or one-shot sounds.
+priv fn store_bonus(mut data: Vec<u64>,spin: Spin) {
+    let games = all_games()
+    for i in 0..games.len() { if games[i] == spin.skill.kind { data.push(i) } }
+    data.push(match spin.phase { .Choosing => 0,.Ready => 1,.Turning => 2,.Reveal => 3,.Claim => 4 })
+    for v in [spin.elapsed,spin.steps,spin.kick] { data.push(std.f64.to_bits(v)) }
+    store_item(mut data,spin.earned)
+    data.push(spin.items.len())
+    for item in spin.items { store_item(mut data,item) }
+    let g = spin.skill
+    data.push(g.seed.to_u64())
+    if is_puzzle(g.kind) {
+        let q = spin.puzzle
+        store_list(mut data,q.cells)
+        store_list(mut data,q.start)
+        store_list(mut data,q.code)
+        data.push(q.history.len())
+        for row in q.history { store_list(mut data,row) }
+        data.push(q.links.len())
+        for e in q.links {
+            data.push(e.a)
+            data.push(e.b)
+        }
+        data.push(flag(q.solved))
+        data.push(std.f64.to_bits(q.pause))
+    } else if is_chance(g.kind) {
+        let c = spin.chance
+        for n in [c.pick,c.rubbed,c.winner,std.f64.to_bits(c.time),std.f64.to_bits(c.settle)] { data.push(n) }
+        store_list(mut data,c.faces)
+        data.push(c.turned.len())
+        for v in c.turned { data.push(std.f64.to_bits(v)) }
+        data.push(c.foil.len())
+        for bit in c.foil { data.push(flag(bit)) }
+        data.push(c.balls.len())
+        for ball in c.balls {
+            for v in [ball.x,ball.y,ball.vx,ball.vy] { data.push(std.f64.to_bits(v)) }
+        }
+    } else {
+        data.push(g.stage)
+        for v in [g.time,g.hold,g.falling.x,g.falling.half,g.rotation,g.aim_x,g.aim_y,g.flip,g.speed,g.height,g.outside] {
+            data.push(std.f64.to_bits(v))
+        }
+        data.push(g.hits.len())
+        for bit in g.hits { data.push(flag(bit)) }
+        data.push(g.stack.len())
+        for slab in g.stack {
+            data.push(std.f64.to_bits(slab.x))
+            data.push(std.f64.to_bits(slab.half))
+        }
+        data.push(g.blades.len())
+        for v in g.blades { data.push(std.f64.to_bits(v)) }
+    }
+}
+
+priv fn read_bonus(mut r: SaveReader) -> Spin {
+    let games = all_games()
+    let game = games[bounded(mut r,games.len()-1)]
+    let spin = empty_spin()
+    spin.phase = match bounded(mut r,4) { 0 => .Choosing,1 => .Ready,2 => .Turning,3 => .Reveal,_ => .Claim }
+    spin.elapsed = take_real(mut r)
+    spin.steps = take_real(mut r)
+    spin.kick = take_real(mut r)
+    spin.earned = read_item(mut r)
+    let count = bounded(mut r,100)
+    for i in 0..count { spin.items.push(read_item(mut r)) }
+    spin.skill = trial(game,take_word(mut r).to_u32())
+    if is_puzzle(game) {
+        let q = blank_puzzle()
+        q.cells = read_list(mut r)
+        q.start = read_list(mut r)
+        q.code = read_list(mut r)
+        let history = bounded(mut r,r.data.len()-r.pos)
+        for i in 0..history {
+            if r.bad { break }
+            q.history.push(read_list(mut r))
+        }
+        let links = bounded(mut r,100)
+        for i in 0..links {
+            let a = take_word(mut r)
+            let b = take_word(mut r)
+            q.links.push(Link { a: a,b: b })
+        }
+        q.solved = take_word(mut r) == 1
+        q.pause = take_real(mut r)
+        spin.puzzle = move q
+    } else if is_chance(game) {
+        let c = empty_chance()
+        c.pick = take_word(mut r)
+        c.rubbed = take_word(mut r)
+        c.winner = take_word(mut r)
+        c.time = take_real(mut r)
+        c.settle = take_real(mut r)
+        c.faces = read_list(mut r)
+        let cards = bounded(mut r,100)
+        for i in 0..cards { c.turned.push(take_real(mut r)) }
+        let foil = bounded(mut r,5400)
+        for i in 0..foil { c.foil.push(take_word(mut r) == 1) }
+        let balls = bounded(mut r,100)
+        for i in 0..balls {
+            let x = take_real(mut r)
+            let y = take_real(mut r)
+            let vx = take_real(mut r)
+            let vy = take_real(mut r)
+            c.balls.push(LotteryBall { x: x,y: y,vx: vx,vy: vy })
+        }
+        spin.chance = move c
+    } else {
+        spin.skill.stage = bounded(mut r,5)
+        spin.skill.time = take_real(mut r)
+        spin.skill.hold = take_real(mut r)
+        spin.skill.falling.x = take_real(mut r)
+        spin.skill.falling.half = take_real(mut r)
+        spin.skill.rotation = take_real(mut r)
+        spin.skill.aim_x = take_real(mut r)
+        spin.skill.aim_y = take_real(mut r)
+        spin.skill.flip = take_real(mut r)
+        spin.skill.speed = take_real(mut r)
+        spin.skill.height = take_real(mut r)
+        spin.skill.outside = take_real(mut r)
+        let hits = bounded(mut r,100)
+        for i in 0..hits { spin.skill.hits.push(take_word(mut r) != 0) }
+        spin.skill.stack.clear()
+        let stack = bounded(mut r,100)
+        for i in 0..stack {
+            let x = take_real(mut r)
+            let half = take_real(mut r)
+            spin.skill.stack.push(Slab { x: x,half: half })
+        }
+        spin.skill.blades.clear()
+        let blades = bounded(mut r,100)
+        for i in 0..blades { spin.skill.blades.push(take_real(mut r)) }
+    }
+    spin
+}

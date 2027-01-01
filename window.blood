@@ -18,6 +18,7 @@ priv extern service Win {
     fn delete_file(@ptr path: [u16]) -> i32 = "DeleteFileW"
     fn module_path(module: u64,@ptr mut path: [u16],size: u32) -> u32 = "GetModuleFileNameW"
     fn file(@ptr path: [u16],access: u32,share: u32,security: u64,mode: u32,flags: u32,template: u64) -> i64 = "CreateFileW"
+    fn file_error() -> u32 = "GetLastError"
     fn file_size(handle: i64,mut size: i64) -> i32 = "GetFileSizeEx"
     fn read_file(handle: i64,@ptr mut data: [u64],size: u32,mut done: u32,overlap: u64) -> i32 = "ReadFile"
     fn write_file(handle: i64,@ptr data: [u64],size: u32,mut done: u32,overlap: u64) -> i32 = "WriteFile"
@@ -128,6 +129,11 @@ priv fn result_click(shown: i64,clicked: i64) -> bool {
 }
 
 priv fn poll(hwnd: u64,shown: i64,mut pause: PauseMode,mut full: bool, mut drag: Drag, freq: i64, mut last: i64, mut dt: f64, mut wheel: f64, mut dx: f64, mut dy: f64, mut mx: f64, mut my: f64, mut w: f64, mut h: f64) -> bool needs { Win } {
+    let keys: Vec<u64> = []
+    poll_events(hwnd,shown,mut pause,mut full,mut drag,freq,mut last,mut dt,mut wheel,mut dx,mut dy,mut mx,mut my,mut w,mut h,false,mut keys)
+}
+
+priv fn poll_events(hwnd: u64,shown: i64,mut pause: PauseMode,mut full: bool,mut drag: Drag,freq: i64,mut last: i64,mut dt: f64,mut wheel: f64,mut dx: f64,mut dy: f64,mut mx: f64,mut my: f64,mut w: f64,mut h: f64,typing: bool,mut keys: Vec<u64>) -> bool needs { Win } {
     wheel = 1.0
     dx = 0.0
     dy = 0.0
@@ -140,6 +146,11 @@ priv fn poll(hwnd: u64,shown: i64,mut pause: PauseMode,mut full: bool, mut drag:
             let x = msg[6].to_i16().to_i32()
             let client_y = msg[6] >> 16
             let y = client_y-caption_height(full)
+            if typing && event == 0x100 && msg[4] != 122 {
+                let key = msg[4].to_u64()
+                keys.push(if key >= 96 && key <= 105 { key-48 } else { key })
+                continue
+            }
             // Close, quit, system close, title-bar X, or keyboard X.
             if event == 0x10 || event == 0x12 || (event == 0x112 && (msg[4] & 0xfff0) == 0xf060) || (event == 0xa1 && msg[4] == 20) || (event == 0x100 && msg[4] == 88) {
                 return false
