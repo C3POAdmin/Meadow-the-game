@@ -1,0 +1,357 @@
+namespace meadow
+
+// Reusable fittings in station deck units.
+priv fn deck_plate(x: f64,y: f64,w: f64,h: f64,c: u32) needs { Gl } {
+    let k = std.f64.min(5.0,std.f64.min(w,h)*0.33)
+    deck_frame(x+0.9,y+2.4,w+0.9,h+0.9,k,0x85010b0a)
+    deck_frame(x,y,w,h,k,0x081916)
+    deck_frame(x,y-0.65,w-0.8,h-1.3,k,0x47685a)
+    deck_frame(x,y,w-1.25,h-1.65,k,c)
+}
+
+priv fn deck_strip(x: f64,y: f64,w: f64,h: f64) needs { Gl } {
+    Gl.begin(7)
+    for j in 0..5 {
+        let d = j.to_f64()*0.85
+        box(x,y,w+d,h+d,0x1252ffa9)
+    }
+    box(x,y,w,h,0xadffcd)
+    Gl.end()
+}
+
+priv fn deck_rotor(x: f64,y: f64,r: f64) needs { Gl } {
+    oval(x+1.0,y+2.0,r+1.0,r+1.0,0x90051412)
+    for n in 0..7 {
+        let colors = [0x071712u32,0x537869,0x192e28,0x0c211d,0x426354,0x28473c,0x19352b]
+        let scales = [1.0f64,0.94,0.9,0.78,0.7,0.66,0.43]
+        oval(x,y,r*scales[n],r*scales[n],colors[n])
+    }
+    disc(x,y,r*0.34,0x6affb5,0.8,5)
+    oval(x,y,r*0.12,r*0.12,0xbcffda)
+}
+
+priv fn hex_panel(x: f64,y: f64,r: f64,tint: u32) needs { Gl } {
+    Gl.begin(6)
+    paint(tint)
+    for j in 0..6 {
+        let a = j.to_f64()*1.04719755
+        Gl.point(x+std.f64.cos(a)*r,y+std.f64.sin(a)*r)
+    }
+    Gl.end()
+}
+
+// Project each vertex to keep shared honeycomb edges aligned on the dome.
+priv fn field_cell(x: f64,y: f64,u: f64,v: f64,r: f64,tint: u32) needs { Gl } {
+    Gl.begin(6)
+    paint(tint)
+    for j in 0..6 {
+        let a = j.to_f64()*1.0471975512
+        let px = u+r*std.f64.cos(a)
+        let py = v+r*std.f64.sin(a)
+        let f = 1.06-0.18*(px*px+py*py)/1900.0
+        Gl.point(x+px*f,y+py*f)
+    }
+    Gl.end()
+}
+
+priv fn shield_core(x: f64,y: f64) needs { Gl } {
+    hex_panel(x+2.0,y+5.0,84.0,0x7d05110e)
+    for j in 0..8 {
+        let colors = [0x0c1a17u32,0x587766,0x263e34,0x111d19,0x3b594b,0x10251c,0x7fbea0,0x0a1916]
+        let radii = [82.0f64,80.5,79.4,73.0,71.5,67.0,61.5,60.5]
+        hex_panel(x,y,radii[j],colors[j])
+    }
+    for j in 0..6 {
+        let a = j.to_f64()*1.04719755
+        let u = std.f64.cos(a)
+        let v = std.f64.sin(a)
+        limb(x+u*53.0,y+v*53.0,x+u*83.0,y+v*83.0,6.0,0x0a1613)
+        limb(x+u*54.0,y+v*54.0,x+u*82.0,y+v*82.0,4.6,0x4f725c)
+        limb(x+u*59.0,y+v*59.0,x+u*80.0,y+v*80.0,3.6,0x213f36)
+        limb(x+u*62.0,y+v*62.0,x+u*76.0,y+v*76.0,0.85,0x9df8be)
+        for s in [-1.0f64,1.0] {
+            let px = x-v*s*4.2
+            let py = y+u*s*4.2
+            limb(px+u*58.0,py+v*58.0,px+u*79.0,py+v*79.0,0.74,0x617e6b)
+            for n in 0..4 {
+                let d = 60.0+n.to_f64()*4.5
+                oval(px+d*u,py+d*v,0.49,0.49,0x0d1d18)
+                oval(px+d*u-0.08,py+d*v-0.08,0.24,0.24,0x88ac97)
+            }
+        }
+        deck_rotor(x+u*83.0,y+v*83.0,6.6)
+        for k in 0..9 {
+            let t = (k.to_f64()-4.0)*2.1
+            let b = a+0.5235988
+            let m = std.f64.cos(b)
+            let n = std.f64.sin(b)
+            limb(x+m*64.0-n*t,y+n*64.0+m*t,x+m*68.0-n*t,y+n*68.0+m*t,0.58,0x091c16)
+        }
+    }
+    // Segmented emitter and curved honeycomb energy field.
+    deck_rotor(x,y,55.0)
+    for j in 0..120 {
+        let a = j.to_f64()*0.052359878
+        let u = std.f64.cos(a)
+        let v = std.f64.sin(a)
+        let r = if j%5 == 0 { 49.5 } else { 51.5 }
+        limb(x+r*u,y+r*v,x+53.0*u,y+53.0*v,0.33,if j%5 == 0 { 0xa6efbd } else { 0x537c68 })
+    }
+    for j in 0..12 {
+        let a = (j.to_f64()+0.5)*0.5235987756
+        let px = x+std.f64.cos(a)*56.0
+        let py = y+std.f64.sin(a)*56.0
+        hex_panel(px,py,1.62,0x071914)
+        hex_panel(px,py,1.25,0x6a8977)
+        hex_panel(px,py,0.69,0x172d22)
+    }
+    for j in 0..48 {
+        let r = 46.0-j.to_f64()*0.88
+        oval(x,y,r,r,if j == 0 { 0x214e3b } else { 0x083effac })
+    }
+    for j in 0..11 {
+        for k in 0..11 {
+            let u = (j.to_f64()-5.0)*8.7
+            let v = (k.to_f64()-5.0)*10.046+(if j%2 == 0 { 5.023 } else { 0.0 })
+            let d = std.f64.hypot(u,v)
+            if d > 43.5 { continue }
+            field_cell(x,y,u,v,5.8,0x88ffbe)
+            field_cell(x,y,u,v,5.58,if d < 17.0 { 0x46b67b } else { 0x287858 })
+        }
+    }
+    disc(x,y,45.0,0x5effac,0.35,5)
+    disc(x,y,45.8,0x92ffbf,0.94,6)
+    disc(x,y,41.8,0x69ffcf,0.36,6)
+    oval(x-13.0,y-20.0,18.0,8.0,0x20dcfff0)
+}
+
+priv fn desk_unit(x: f64,y: f64,w: f64) needs { Gl } {
+    deck_plate(x,y,w,10.0,0x345344)
+    deck_frame(x,y-2.0,w-3.0,4.7,1.0,0x091e1b)
+    for i in 0..3 {
+        let u = x+(i.to_f64()-1.0)*(w-3.0)*0.65
+        deck_frame(u,y-2.2,(w-3.0)*0.29,3.6,0.8,0x217560)
+        deck_strip(u,y-3.1,(w-3.0)*0.15,0.32)
+    }
+    for i in 0..5 { oval(x-w+4.0+i.to_f64()*1.8,y+5.0,0.48,0.48,0xb8ffd5) }
+}
+
+priv fn furnish(id: u64,x: f64,y: f64) needs { Gl } {
+    if id == 2 || id == 5 || id == 6 {
+        for sign in [-1.0f64,1.0] {
+            for side in [-1.0f64,1.0] {
+                let a = x+sign*110.0
+                let b = y+side*61.0
+                deck_plate(a,b,22.0,22.0,0x294439)
+                desk_unit(a,b-side*9.0,18.0)
+                deck_rotor(a,b+side*9.0,7.5)
+            }
+        }
+        if id == 2 { shield_core(x,y) }
+        else {
+            deck_rotor(x,y,if id == 5 { 61.0 } else { 47.0 })
+            for i in 0..10 {
+                let a = i.to_f64()*0.6283185
+                let u = x+std.f64.cos(a)*85.0
+                let v = y+std.f64.sin(a)*72.0
+                if id == 5 { desk_unit(u,v,17.0) }
+                else { deck_rotor(u,v,10.0) }
+            }
+        }
+    } else if id == 4 || id == 7 {
+        for j in 0..2 {
+            for k in 0..3 {
+                let u = x+(k.to_f64()-1.0)*88.0
+                let v = y+j.to_f64()*76.0-24.0
+                for m in 0..6 {
+                    let a = m.to_f64()*1.04719755
+                    deck_plate(u+std.f64.cos(a)*30.0,v+std.f64.sin(a)*24.0,6.0,6.0,0x426354)
+                }
+                if id == 4 { deck_rotor(u,v,20.0) } else { desk_unit(u,v,22.0) }
+            }
+        }
+        desk_unit(x,y-76.0,82.0)
+    } else if id == 11 {
+        deck_rotor(x,y,76.0)
+        for s in [-1.0f64,1.0] {
+            limb(x+s*10.0,y-32.0,x+s*64.0,y+26.0,13.0,0x648174)
+            deck_plate(x+s*29.0,y+20.0,9.0,42.0,0x395b4b)
+            deck_strip(x+s*29.0,y+61.0,6.0,1.6)
+        }
+        deck_plate(x,y,20.0,81.0,0x577767)
+        deck_plate(x,y-29.0,13.5,29.0,0x102822)
+        deck_strip(x,y-43.0,9.0,1.0)
+    } else {
+        for side in [-1.0f64,1.0] {
+            for j in 0..3 {
+                let u = x+side*77.0
+                let v = y+(j.to_f64()-1.0)*59.0
+                deck_plate(u,v,56.0,23.5,0x1a342b)
+                if id == 0 {
+                    for k in 0..13 {
+                        for row in [-1.0f64,1.0] {
+                            let px = u+(k.to_f64()-6.0)*7.7
+                            let py = v+row*8.0
+                            oval(px,py,5.0,6.0,0x27522a)
+                            oval(px-1.0,py-1.0,3.1,4.5,0x63914a)
+                        }
+                    }
+                    deck_strip(u,v,49.0,0.65)
+                } else if id == 1 || id == 9 {
+                    deck_plate(u,v,44.0,17.5,0x4f7562)
+                    deck_plate(u+side*26.0,v,11.0,14.0,0x87ac97)
+                    if id == 1 { deck_strip(u-side*37.0,v,1.0,11.0) }
+                } else if id == 10 {
+                    for k in 0..3 {
+                        let a = u+(k.to_f64()-1.0)*34.0
+                        deck_plate(a,v,16.0,16.0,0x45604b)
+                        for s in [-1.0f64,1.0] { limb(a-11.0,v+s*11.0,a+11.0,v-s*11.0,1.3,0x182e23) }
+                    }
+                } else {
+                    for k in 0..5 {
+                        let a = u+(k.to_f64()-2.0)*19.0
+                        if id == 8 {
+                            limb(a,v-13.0,a,v+13.0,1.9,0x7d9886)
+                            for s in [-1.0f64,1.0] { deck_plate(a,v+12.0*s,7.5,5.0,0x14211d) }
+                        } else {
+                            deck_plate(a,v,7.0,19.0,0x0c1e18)
+                            limb(a,v-12.0,a,v+7.0,1.7,0x789683)
+                            limb(a,v,a+3.0,v+11.0,2.5,0x486959)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn draw_deck(cx: f64,cy: f64,half_w: f64,half_h: f64) needs { Gl } {
+    deck_frame(836.0,461.0,814.0,451.0,66.0,0x476557)
+    deck_frame(836.0,461.0,811.0,448.0,65.0,0x0b1d18)
+    deck_frame(836.0,461.0,791.0,432.0,61.0,0x263f35)
+    deck_frame(836.0,461.0,777.0,424.0,56.0,0x102821)
+    for j in 0..16 {
+        for k in [44.0f64,878.0] {
+            let a = 160.0+j.to_f64()*90.0
+            deck_plate(a,k,41.0,18.0,0x1c382f)
+            for n in 0..11 {
+                deck_frame(a+(n.to_f64()-5.0)*6.0,k,1.6,11.0,0.4,0x091b16)
+            }
+            if j%3 == 0 { deck_strip(a,k,22.0,1.5) }
+        }
+    }
+    for x in [69.0f64,1603.0] {
+        for y in [77.0f64,844.0] { deck_rotor(x,y,39.0) }
+        for j in 0..8 {
+            let y = 161.0+j.to_f64()*85.0
+            deck_plate(x,y,18.0,40.0,0x20382f)
+            deck_strip(x,y,1.35,21.0)
+        }
+    }
+    for x in [475.0f64,837.0,1198.0] {
+        for j in 0..31 {
+            let y = 80.0+j.to_f64()*25.0
+            deck_frame(x,y,19.0,12.15,1.0,0x1b322c)
+            for s in [-1.0f64,1.0] { deck_strip(x+s*16.0,y,0.4,3.0) }
+        }
+    }
+    for y in [317.0f64,600.0] {
+        for j in 0..56 {
+            let x = 121.0+j.to_f64()*26.0
+            deck_frame(x,y,12.7,21.5,1.5,0x1b322c)
+            for s in [-1.0f64,1.0] { deck_strip(x,y+s*18.0,3.0,0.45) }
+        }
+        for x in [475.0f64,837.0,1198.0] {
+            deck_frame(x,y,23.0,23.0,6.0,0x496454)
+            deck_frame(x,y,21.8,21.8,5.0,0x1c342b)
+            for s in [-1.0f64,1.0] {
+                for u in [-1.0f64,1.0] { oval(x+s*17.0,y+u*17.0,1.2,1.2,0xa2c898) }
+            }
+        }
+    }
+    for id in 0..12 {
+        let r = room(id)
+        let x = r.x
+        let y = r.y
+        if std.f64.abs(x-cx) > half_w+r.rx+8.0 || std.f64.abs(y-cy) > half_h+r.ry+8.0 { continue }
+        let w = r.rx
+        let h = r.ry
+        let colors = [0x071512u32,0x628071,0x274235,0x162922,0x517260,0x0e211a,0x355143]
+        let inset = [0.0f64,2.0,3.3,8.0,10.0,11.5,15.0]
+        for n in 0..7 {
+            let a = inset[n]
+            deck_frame(x,y,w-a,h-a,30.0-a*0.53,colors[n])
+        }
+        Gl.begin(7)
+        for k in 0..9 {
+            let t = (k.to_f64()-4.0)*28.0
+            box(x+t,y,0.33,h-15.0,0x54203127)
+        }
+        for k in 0..7 { box(x,y+(k.to_f64()-3.0)*26.0,w-15.0,0.33,0x54203127) }
+        Gl.end()
+        for s in [-1.0f64,1.0] {
+            for t in [-1.0f64,1.0] {
+                let a = x+s*(w-10.0)
+                let b = y+t*(h-10.0)
+                limb(a-s*27.0,b,a,b-t*27.0,5.2,0x10211c)
+                limb(a-s*27.0,b,a,b-t*27.0,3.0,0x466656)
+                deck_strip(x+s*75.0,b,21.0,0.62)
+                deck_strip(a,y+t*49.0,0.65,14.0)
+                for j in 0..4 {
+                    let px = x+s*(42.0+j.to_f64()*23.0)
+                    deck_frame(px,y+t*(h-5.5),9.7,2.4,0.7,0x112820)
+                    oval(px-7.0,y+t*(h-5.5),0.69,0.69,0x6c8f7c)
+                }
+            }
+            if (s > 0.0 && id < 8) || (s < 0.0 && id >= 4) {
+                let b = y+s*(h-7.0)
+                deck_plate(x,b,32.0,10.8,0x0e211b)
+                for j in [-1.0f64,1.0] {
+                    deck_plate(x+j*12.6,b,12.5,8.5,0x547465)
+                    deck_strip(x+j*27.0,b,0.75,5.1)
+                }
+                deck_strip(x,b+s*8.0,21.0,0.6)
+            }
+        }
+        furnish(id,x,y)
+    }
+}
+
+
+// Build the overview once on arrival. Sample each deck pixel four times
+// before generating the smaller mip levels. Close views draw geometry directly.
+priv fn bake_deck() needs { Gl } {
+    let pixels = Vec.filled<u8>(2048*2048*4,0)
+    let tile = Vec.filled<u8>(512*512*4,0)
+    for row in 0..4 {
+        for col in 0..7 {
+            let x = col*256
+            let y = row*256
+            projection(256.0,256.0)
+            Gl.disable(0x0de1)
+            Gl.enable(0x0be2)
+            Gl.blend(0x0302,0x0303)
+            Gl.begin(7)
+            box(256.0,256.0,256.0,256.0,0x030809)
+            Gl.end()
+            Gl.scale(2.0,2.0,1.0)
+            Gl.translate(-x.to_f64(),-y.to_f64(),0.0)
+            draw_deck(x.to_f64()+128.0,y.to_f64()+128.0,128.0,128.0)
+            Gl.read_pixels(0,0,512,512,0x1908,0x1401,mut tile)
+            for j in 0..256 {
+                if y+j >= 941 { break }
+                for i in 0..256 {
+                    let dst = 4*((940-y-j)*2048+x+i)
+                    let src = 4*((510-2*j)*512+2*i)
+                    for k in 0..3 {
+                        let a = src+k
+                        let sum = tile[a].to_u32()+tile[a+4].to_u32()+tile[a+2048].to_u32()+tile[a+2052].to_u32()
+                        pixels[dst+k] = (sum/4).to_u8()
+                    }
+                    pixels[dst+3] = 255
+                }
+            }
+        }
+    }
+    square_texture(90,2048,move pixels)
+}

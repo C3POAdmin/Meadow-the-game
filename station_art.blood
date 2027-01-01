@@ -26,33 +26,25 @@ priv fn station_picture(id: u32,tint: u32) needs { Gl } {
 
 priv fn illuminate(id: u64,pulse: f64) needs { Gl } {
     let r = room(id)
-    for i in 0..4 {
-        let d = i.to_f64()*2.0
-        deck_frame(r.x,r.y,r.rx+d,r.ry+d,29.0+d,0x16ffe753)
-    }
-    deck_frame(r.x,r.y,r.rx+1.0,r.ry+1.0,30.0,0xfff08b)
-    // Remap the underlying room to gold without losing its floor and furniture detail.
-    Gl.enable(0x0de1)
-    Gl.bind(0x0de1,90)
-    let a = r.rx-2.0
-    let b = r.ry-2.0
-    let xs = [-a+28.0,a-28.0,a,a,a-28.0,-a+28.0,-a,-a]
-    let ys = [-b,-b,-b+28.0,b-28.0,b,b,b-28.0,-b+28.0]
-    for pass in 0..2 {
-        if pass == 1 { Gl.blend(1,1) }
-        Gl.begin(6)
-        if pass == 0 { paint(0xffce26) }
-        else { Gl.color(202,(100.0+pulse*22.0).to_u8(),5,255) }
-        for i in 0..8 {
-            let x = r.x+xs[i]
-            let y = r.y+ys[i]
-            Gl.uv(x/2048.0,(941.0-y)/2048.0)
-            Gl.point(x,y)
-        }
-        Gl.end()
-    }
+    // Multiply the actual deck colours, preserving all detail at every scale.
+    Gl.blend(0,0x0300)
+    deck_frame(r.x,r.y,r.rx,r.ry,30.0,0xffdb25)
+    Gl.blend(0x0306,1)
+    deck_frame(r.x,r.y,r.rx,r.ry,30.0,0xffb816)
+    deck_frame(r.x,r.y,r.rx,r.ry,30.0,0x773500)
     Gl.blend(0x0302,0x0303)
-    Gl.disable(0x0de1)
+    for i in 0..3 {
+        let d = i.to_f64()*1.5
+        deck_frame(r.x,r.y,r.rx+d,r.ry+d,30.0+d,0x0cffe753)
+    }
+    let w = r.rx
+    let h = r.ry
+    let xs = [-w+30.0,w-30.0,w,w,w-30.0,-w+30.0,-w,-w]
+    let ys = [-h,-h,-h+30.0,h-30.0,h,h,h-30.0,-h+30.0]
+    for i in 0..8 {
+        let j = (i+1)%8
+        limb(r.x+xs[i],r.y+ys[i],r.x+xs[j],r.y+ys[j],0.9+pulse*0.4,0xffed79)
+    }
 }
 
 priv fn station_target(x: f64,y: f64,hot: bool) needs { Gl } {
@@ -111,12 +103,14 @@ priv fn station_view(deck: Deck,w: f64,h: f64,mx: f64,my: f64,target: bool) need
     } else {
         Gl.scale(s*deck.zoom,s*deck.zoom,1.0)
         Gl.translate(-deck.x,-deck.y,0.0)
-        station_picture(90,0x90beaa)
+        let scale = s*deck.zoom
+        if scale <= 1.0 { station_picture(90,0xffffff) }
+        else { draw_deck(deck.x,deck.y,w/scale,h/scale) }
         if hot != 99 { illuminate(hot,pulse) }
         visitors(deck,w,h,s*deck.zoom)
         let repair = room(2)
         let size = 1.0/deck.zoom
-        Gl.translate(repair.x,repair.y+repair.ry-24.0*size,0.0)
+        Gl.translate(repair.x,repair.y+repair.ry-18.0-12.0*size,0.0)
         Gl.scale(size,size,1.0)
         deck_frame(0.0,0.0,64.0,18.0,6.0,0xf009201a)
         disc(-39.0,0.0,5.0,0x8effaf,0.7+0.3*pulse,5)

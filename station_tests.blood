@@ -37,12 +37,20 @@ test "station walkways clear and each room selects through zoom" {
     }
 }
 
-test "station full resolution PNG files load into filtered textures" {
+test "station generated deck and shop render at overview and full zoom" {
     provide { Win,Gl } {
         let (hwnd,problem) = prepare_window()
         assert hwnd != 0 && problem == ""
+        orbit_textures()
         assert station_images() && station_letters()
         let deck = new_deck()
+        station_view(deck,640.0,360.0,0.0,0.0,false)
+        let sample = Vec.filled<u8>(4,0)
+        Gl.read_pixels(640,368,1,1,0x1908,0x1401,mut sample)
+        assert sample[1] > 20 && sample[1] > sample[0]
+        deck.inside = true
+        station_view(deck,640.0,360.0,0.0,0.0,false)
+        deck.inside = false
         deck.x = 0.0
         deck.zoom = deck_limit()
         station_view(deck,640.0,360.0,0.0,0.0,false)

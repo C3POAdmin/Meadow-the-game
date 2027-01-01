@@ -36,7 +36,8 @@ priv fn station_images() -> bool needs { Win, Gl } {
     let config: Vec<u64> = [1,0,0]
     if Win.image_start(mut token,config,0) != 0 { return false }
     defer { Win.image_stop(token) }
-    station_bitmap("assets\\Meridian.png",90) && station_bitmap("assets\\Aegis.png",91)
+    bake_deck()
+    station_bitmap("assets\\Aegis.png",91)
 }
 
 priv fn station_caption(i: u64) -> str {

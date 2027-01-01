@@ -237,7 +237,7 @@ priv fn play_round(window: u64,mut full: bool,mut board: Vec<ResultRow>,name: u6
                 audio.corridor = load_words("assets\\Corridor.pcm")
                 deck_ready = station_images() && signs_ready
                 if !deck_ready {
-                    profile_warning("Station graphics unavailable. Check the Meridian and Aegis files in the assets folder.")
+                    profile_warning("Station graphics unavailable. Check Aegis.png in the assets folder.")
                     recenter(mut map,world)
                     continue
                 }
